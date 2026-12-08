@@ -2,9 +2,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    fileParallelism: false,
     projects: [
       {
-        extends: false,
         resolve: { conditions: ["development"] },
         test: {
           name: "unit",
@@ -12,7 +12,6 @@ export default defineConfig({
         },
       },
       {
-        extends: false,
         resolve: { conditions: ["development"] },
         test: {
           name: "integration",
@@ -20,7 +19,6 @@ export default defineConfig({
           testTimeout: 30_000,
           hookTimeout: 120_000, // Testcontainers startup
           pool: "forks",
-          fileParallelism: false,
         },
       },
     ],
