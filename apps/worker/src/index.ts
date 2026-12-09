@@ -11,7 +11,17 @@ async function main(): Promise<void> {
   const pool = createPool({ connectionString: config.DATABASE_URL_WORKER, applicationName: "wl-worker" });
   // BullMQ requires maxRetriesPerRequest: null on its connections (used from M4).
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null, lazyConnect: true });
-  await redis.connect().catch((err: unknown) => log.warn({ err }, "redis not reachable at boot"));
+
+  let lastRedisWarn = 0;
+  redis.on("error", (err: NodeJS.ErrnoException) => {
+    const now = Date.now();
+    if (now - lastRedisWarn < 30_000) return;
+    lastRedisWarn = now;
+    log.warn({ dependency: "redis", code: err.code ?? err.name }, "redis connection error (retrying)");
+  });
+  redis.on("ready", () => log.info({ dependency: "redis" }, "redis connected"));
+  pool.on("error", (err) => log.error({ dependency: "postgres", code: (err as NodeJS.ErrnoException).code }, "idle postgres client error"));
+  void redis.connect().catch(() => undefined);
 
   const health = createHealthServer({
     postgres: () => pingDb(pool),

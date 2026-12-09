@@ -7,7 +7,6 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const pool = createPool({ connectionString: config.DATABASE_URL_APP, applicationName: "wl-api" });
   const redis = new Redis(config.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
-  await redis.connect().catch(() => undefined); // readiness reports the failure; boot is not blocked
 
   const app = buildApp({
     logLevel: config.LOG_LEVEL,
@@ -19,12 +18,26 @@ async function main(): Promise<void> {
     },
   });
 
+  // Without these handlers, ioredis prints "Unhandled error event" on every retry and an
+  // idle-client error from pg would crash the process.
+  let lastRedisWarn = 0;
+  redis.on("error", (err: NodeJS.ErrnoException) => {
+    const now = Date.now();
+    if (now - lastRedisWarn < 30_000) return; // at most one line per 30 s while Redis is down
+    lastRedisWarn = now;
+    app.log.warn({ dependency: "redis", code: err.code ?? err.name }, "redis connection error (retrying)");
+  });
+  redis.on("ready", () => app.log.info({ dependency: "redis" }, "redis connected"));
+  pool.on("error", (err) => app.log.error({ dependency: "postgres", code: (err as NodeJS.ErrnoException).code }, "idle postgres client error"));
+
+  void redis.connect().catch(() => undefined); // /readyz reports the failure; boot is not blocked
+
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     app.log.info({ signal }, "shutting down");
-    await app.close(); // stop accepting, drain in-flight requests
+    await app.close();
     await Promise.allSettled([pool.end(), redis.quit()]);
     process.exit(0);
   };
@@ -35,7 +48,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  // Logger not available yet if config is invalid; stderr is the only safe channel.
   process.stderr.write(`fatal: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 });

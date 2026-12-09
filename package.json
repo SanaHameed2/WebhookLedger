@@ -13,12 +13,15 @@
     "lint": "eslint .",
     "test": "pnpm -r --if-present test",
     "test:unit": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
+    "test:integration": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --project integration",
     "test:e2e": "playwright test",
     "db:migrate": "pnpm --filter @wl/db migrate",
     "dev:api": "pnpm --filter @wl/api dev",
     "dev:worker": "pnpm --filter @wl/worker dev",
     "dev:web": "pnpm --filter @wl/web dev"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "msgpackr-extract"]
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
