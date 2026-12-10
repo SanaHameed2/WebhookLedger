@@ -50,6 +50,18 @@ export async function withTenant<T>(
   });
 }
 
+/**
+ * Transaction with only a user context (no tenant): used to list "my workspaces", check membership
+ * and run account-level writes. Tenant tables stay invisible (fail closed).
+ */
+export async function withUser<T>(pool: Pool, userId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  if (!UUID_RE.test(userId)) throw new Error("withUser: userId must be a UUID");
+  return withTransaction(pool, async (client) => {
+    await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+    return fn(client);
+  });
+}
+
 /** Transaction without tenant context (auth flows, SECURITY DEFINER calls, worker). */
 export async function withTransaction<T>(pool: Pool, fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();

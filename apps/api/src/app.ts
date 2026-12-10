@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
+import fastifyCookie from "@fastify/cookie";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { ApiErrorBody, ErrorCode, HealthResponse } from "@wl/shared";
+import { ApiError } from "./errors.js";
+import { authRoutes } from "./routes/auth.js";
+import { auditRoutes } from "./routes/audit.js";
+import { sourceRoutes } from "./routes/sources.js";
+import { tenantRoutes } from "./routes/tenants.js";
 import { loggerOptions } from "./logger.js";
+import type { Services } from "./services.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -16,6 +23,9 @@ export interface AppDeps {
   readinessChecks: Record<string, ReadinessCheck>;
   /** Per-check timeout so a hung dependency cannot hang the probe. */
   readinessTimeoutMs?: number;
+  /** Business routes are registered only when services are provided (keeps health/unit tests dependency-free). */
+  services?: Services;
+  trustProxy?: boolean;
 }
 
 const SAFE_ID = /^[A-Za-z0-9._-]{8,64}$/;
@@ -53,10 +63,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return typeof h === "string" && SAFE_ID.test(h) ? h : randomUUID();
     },
     bodyLimit: 1_048_576, // global ceiling; ingest enforces the per-source limit (M3)
-    trustProxy: false, // set explicitly per deployment (docs/deployment.md)
+    trustProxy: deps.trustProxy ?? false, // true only behind a trusted reverse proxy (docs/deployment.md)
   });
 
   app.decorateRequest("correlationId", "");
+  app.decorateRequest("authn", null);
+  app.decorateRequest("tenantCtx", null);
 
   app.addHook("onRequest", async (req, reply) => {
     const c = req.headers["x-correlation-id"];
@@ -73,15 +85,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
-    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    const known = (err as unknown) instanceof ApiError ? (err as unknown as ApiError) : null;
+    const status = known?.statusCode ?? (err.statusCode && err.statusCode >= 400 ? err.statusCode : 500);
     if (status >= 500) req.log.error({ err }, "unhandled error");
-    else req.log.info({ code: err.code, status }, "request rejected");
+    else req.log.info({ code: known?.code ?? err.code, status }, "request rejected");
+    if (known?.retryAfterSec !== undefined) void reply.header("retry-after", String(known.retryAfterSec));
     const body: ApiErrorBody = {
       error: {
-        code: statusToCode(status),
+        code: known?.code ?? statusToCode(status),
         // 5xx: never leak internals. 4xx messages come from our own validation and are safe.
         message: status >= 500 ? "Internal server error" : err.message,
         request_id: req.id,
+        ...(known?.details !== undefined ? { details: known.details } : {}),
       },
     };
     return reply.status(status).send(body);
@@ -110,6 +125,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const body: HealthResponse = { status: ok ? "ok" : "degraded", checks };
     return reply.status(ok ? 200 : 503).send(body);
   });
+
+  if (deps.services) {
+    const services = deps.services;
+    void app.register(fastifyCookie);
+    void app.register(
+      async (api) => {
+        authRoutes(api, services);
+        tenantRoutes(api, services);
+        sourceRoutes(api, services);
+        auditRoutes(api, services);
+      },
+      { prefix: "/api/v1" },
+    );
+  }
 
   return app;
 }

@@ -30,7 +30,7 @@ Postgres is the source of truth. Redis only schedules; losing Redis delays work 
 | Per-key ordering | **Not provided.** `source_timestamp`/`source_sequence` are passed to the destination |
 | Multi-region, KMS, payload encryption at rest | Out of scope (documented gaps) |
 
-## Implementation status (end of M1)
+## Implementation status
 
 | Area | Done | Not yet |
 |---|---|---|
@@ -39,7 +39,10 @@ Postgres is the source of truth. Redis only schedules; losing Redis delays work 
 | API skeleton: request/correlation ids, error envelope, `/healthz`, `/readyz`, redacting logger | ✔ | Auth, tenants, sources (M2) |
 | Worker skeleton: config, health server, graceful shutdown | ✔ | Relay, processors, reaper (M4) |
 | Web shell reading real `/readyz` | ✔ | Everything else (M5) |
-| Dockerfiles, compose, CI | ✔ written | Not executed by the author (no Docker in the authoring sandbox) |
+| Dockerfiles, compose, CI | ✔ | CI (lint, typecheck, unit, integration, 4 image builds) was green at the end of M1. `docker compose up` runtime boot not yet observed |
+| **M2** Auth: register/login/logout, server-side sessions, CSRF, login throttling | ✔ written | see testing-strategy for what has actually been executed |
+| **M2** Workspaces, members, RBAC matrix (domain) enforced per route, last-admin rule | ✔ written | |
+| **M2** Sources CRUD, destination URL SSRF policy, AES-256-GCM secrets, zero-downtime rotation, audit trail | ✔ written | DNS-resolution SSRF checks arrive with delivery (M4) |
 
 ## Deviations from the reviewed proposal
 

@@ -15,10 +15,10 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --project integration",
     "test:e2e": "playwright test",
-    "db:migrate": "pnpm --filter @wl/db migrate",
-    "dev:api": "pnpm --filter @wl/api dev",
-    "dev:worker": "pnpm --filter @wl/worker dev",
-    "dev:web": "pnpm --filter @wl/web dev"
+    "db:migrate": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/db', 'migrate'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
+    "dev:api": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/api', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
+    "dev:worker": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/worker', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
+    "dev:web": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/web', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\""
   },
   "pnpm": {
     "onlyBuiltDependencies": ["esbuild", "msgpackr-extract"]

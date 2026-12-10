@@ -15,3 +15,11 @@ At the end of M1, in the authoring sandbox (no network, no Postgres, no Docker):
 - Test as the real runtime roles (`wl_app`, `wl_worker`), never as superuser, or RLS bugs are invisible.
 - Assert failure paths (rollback, duplicates, rejected transitions), not only happy paths.
 - No mocks for Postgres; Redis/destinations get real instances or an in-process HTTP server.
+
+## Milestone 2 status
+
+| Suite | Content | Executed so far |
+|---|---|---|
+| `packages/domain` unit | RBAC matrix, secret box (tamper/AAD/rotation), SSRF URL + IP policy, state machine | **Yes**: 34 tests, strict `tsc`, and mutation checks (removing the metadata-range block or the AAD check fails tests), run in the authoring sandbox via a minimal Vitest shim. Not yet run under real Vitest by the author |
+| `apps/api` unit | rate limiter, tokens, CSRF derivation | Yes (shim), same caveat |
+| `tests/integration/api.test.ts` | auth, CSRF, throttling, workspace isolation across all route families, RBAC over HTTP, last-admin rule, secret encryption at rest, rotation incl. concurrent rotations, SSRF rejection, audit content and pagination | **Not executed by the author** (needs real Postgres + argon2 + Fastify deps). First real run is yours or CI |

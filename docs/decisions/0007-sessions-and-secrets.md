@@ -1,6 +1,6 @@
 # ADR-0007: Server-side sessions and envelope-encrypted secrets
 
-**Status:** Accepted (implementation in M2)
+**Status:** Accepted. Implemented in M2 with one refinement: the CSRF token is derived (HMAC of the session id) instead of stored, so it is stable across tabs/reloads and `csrf_token_hash` is kept only as a defence-in-depth record.
 
 ## Context
 Dashboard auth must be revocable; signing secrets must not be readable from a DB dump.

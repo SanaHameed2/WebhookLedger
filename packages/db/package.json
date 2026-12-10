@@ -16,7 +16,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "migrate": "node-pg-migrate --envPath ../../.env --migrations-dir ../../db/migrations --migration-file-language sql --database-url-var DATABASE_URL_OWNER up"
+    "migrate": "node-pg-migrate --migrations-dir ../../db/migrations --migration-file-language sql --database-url-var DATABASE_URL_OWNER up"
   },
   "dependencies": {
     "pg": "^8.13.0"

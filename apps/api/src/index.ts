@@ -1,15 +1,39 @@
 import { Redis } from "ioredis";
 import { createPool, pingDb } from "@wl/db";
+import { createKeyring } from "@wl/domain";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { createServices } from "./services.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
+
+  let keyring;
+  try {
+    keyring = createKeyring(config.SECRETS_KEK_ACTIVE_ID, config.SECRETS_KEKS);
+  } catch (e) {
+    throw new Error(
+      `${e instanceof Error ? e.message : "Invalid encryption key"}. Set SECRETS_KEK_V1 in .env, e.g. generate one with: ` +
+        `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`,
+    );
+  }
+
   const pool = createPool({ connectionString: config.DATABASE_URL_APP, applicationName: "wl-api" });
   const redis = new Redis(config.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
 
+  const services = createServices({
+    pool,
+    keyring,
+    production: config.NODE_ENV === "production",
+    sessionTtlHours: config.SESSION_TTL_HOURS,
+    allowedOrigins: config.WEB_ORIGINS,
+    allowDevDestinations: config.ALLOW_DEV_DESTINATIONS,
+  });
+
   const app = buildApp({
     logLevel: config.LOG_LEVEL,
+    trustProxy: config.TRUST_PROXY,
+    services,
     readinessChecks: {
       postgres: () => pingDb(pool),
       redis: async () => {
@@ -18,7 +42,7 @@ async function main(): Promise<void> {
     },
   });
 
-  // Without these handlers, ioredis prints "Unhandled error event" on every retry and an
+  // Without these handlers ioredis prints "Unhandled error event" on every retry and an
   // idle-client error from pg would crash the process.
   let lastRedisWarn = 0;
   redis.on("error", (err: NodeJS.ErrnoException) => {
