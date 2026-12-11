@@ -1,4 +1,71 @@
-docker:
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PGHOST: localhost
+  PGPASSWORD: postgres
+  DATABASE_URL_OWNER: postgres://wl_owner:owner_ci@localhost:5432/webhookledger
+  DATABASE_URL_APP: postgres://wl_app:app_ci@localhost:5432/webhookledger
+  DATABASE_URL_WORKER: postgres://wl_worker:worker_ci@localhost:5432/webhookledger
+  REDIS_URL: redis://localhost:6379
+
+jobs:
+  quality:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build          # builds workspace packages (also validates the production tsconfig)
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:unit
+
+  integration:
+    name: Integration (real Postgres + Redis)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: webhookledger }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Create least-privilege roles (same script as docker-compose)
+        run: |
+          POSTGRES_USER=postgres POSTGRES_DB=webhookledger \
+          WL_OWNER_PASSWORD=owner_ci WL_APP_PASSWORD=app_ci WL_WORKER_PASSWORD=worker_ci \
+          bash db/init/00-roles.sh
+      - name: Run migrations
+        run: pnpm db:migrate
+      - name: Migrations are idempotent (second run is a no-op)
+        run: pnpm db:migrate
+      - run: pnpm test:integration
+
+  docker:
     name: Docker images build
     runs-on: ubuntu-latest
     steps:
@@ -13,3 +80,5 @@ docker:
       - name: Native modules load in the runtime image
         run: |
           docker run --rm --entrypoint node wl-api -e "import('@node-rs/argon2').then(m => m.hash('x')).then(() => console.log('argon2 ok'))"
+
+  # e2e job is added in M6 together with the Playwright suite.
