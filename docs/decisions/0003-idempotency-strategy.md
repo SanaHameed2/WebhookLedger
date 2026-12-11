@@ -15,3 +15,8 @@ Sources retry and duplicate. We need a single authoritative duplicate decision t
 ## Consequences
 + Correct under races by construction.
 - Idempotency key is part of the signed material and is mandatory for senders. Keys are retained as long as the event row exists (retention doc).
+
+## Addendum (M3)
+
+- Signed material is `timestamp "." idempotencyKey "." rawBody`. It is injective only if neither of the first two fields can contain `.`: timestamps are digits and **idempotency keys may not contain dots**. This was caught by a unit test (key `a.b` + body `c` collided with key `a` + body `b.c`). The key alphabet is `A-Za-z0-9_:~+=/@-`.
+- Rate limiting runs after authentication so strangers cannot consume a sender's quota.

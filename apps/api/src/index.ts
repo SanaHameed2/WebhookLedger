@@ -3,6 +3,8 @@ import { createPool, pingDb } from "@wl/db";
 import { createKeyring } from "@wl/domain";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { FailOpenLimiter } from "./security/limiter.js";
+import { RedisFixedWindowLimiter } from "./security/redis-limiter.js";
 import { createServices } from "./services.js";
 
 async function main(): Promise<void> {
@@ -19,7 +21,17 @@ async function main(): Promise<void> {
   }
 
   const pool = createPool({ connectionString: config.DATABASE_URL_APP, applicationName: "wl-api" });
-  const redis = new Redis(config.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+  // enableOfflineQueue:false => commands fail fast while Redis is down instead of queueing (keeps ingest and /readyz snappy).
+  const redis = new Redis(config.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false });
+
+  const loggerHolder: { log?: ReturnType<typeof buildApp>["log"] } = {};
+  let lastLimiterWarn = 0;
+  const ingestLimiter = new FailOpenLimiter(new RedisFixedWindowLimiter(redis), (err) => {
+    const now = Date.now();
+    if (now - lastLimiterWarn < 30_000) return;
+    lastLimiterWarn = now;
+    loggerHolder.log?.warn({ dependency: "redis", err: err instanceof Error ? err.message : "unknown" }, "rate limiter unavailable: failing open");
+  });
 
   const services = createServices({
     pool,
@@ -28,6 +40,12 @@ async function main(): Promise<void> {
     sessionTtlHours: config.SESSION_TTL_HOURS,
     allowedOrigins: config.WEB_ORIGINS,
     allowDevDestinations: config.ALLOW_DEV_DESTINATIONS,
+    ingestLimiter,
+    ingest: {
+      toleranceSec: config.INGEST_TIMESTAMP_TOLERANCE_SEC,
+      maxPendingPerTenant: config.INGEST_MAX_PENDING_PER_TENANT,
+      tenantLimitPerMin: config.INGEST_TENANT_LIMIT_PER_MIN,
+    },
   });
 
   const app = buildApp({
@@ -41,6 +59,8 @@ async function main(): Promise<void> {
       },
     },
   });
+
+  loggerHolder.log = app.log;
 
   // Without these handlers ioredis prints "Unhandled error event" on every retry and an
   // idle-client error from pg would crash the process.

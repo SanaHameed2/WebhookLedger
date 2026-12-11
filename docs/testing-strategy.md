@@ -23,3 +23,12 @@ At the end of M1, in the authoring sandbox (no network, no Postgres, no Docker):
 | `packages/domain` unit | RBAC matrix, secret box (tamper/AAD/rotation), SSRF URL + IP policy, state machine | **Yes**: 34 tests, strict `tsc`, and mutation checks (removing the metadata-range block or the AAD check fails tests), run in the authoring sandbox via a minimal Vitest shim. Not yet run under real Vitest by the author |
 | `apps/api` unit | rate limiter, tokens, CSRF derivation | Yes (shim), same caveat |
 | `tests/integration/api.test.ts` | auth, CSRF, throttling, workspace isolation across all route families, RBAC over HTTP, last-admin rule, secret encryption at rest, rotation incl. concurrent rotations, SSRF rejection, audit content and pagination | **Not executed by the author** (needs real Postgres + argon2 + Fastify deps). First real run is yours or CI |
+
+## Milestone 3 status
+
+| Suite | Content | Executed so far |
+|---|---|---|
+| `packages/domain` hmac + json-limits | openssl-generated vector, every signed component, rotation, malformed headers, MAX_SIGNATURES, timestamp window, injective-encoding regression, JSON depth | **Yes** (shim): 60 domain tests total. Mutation checks: no-op compare, dropping the key from signed material, ignoring future timestamps, re-allowing dots: each fails tests |
+| `apps/api` limiter unit | memory window, fail-open on error and on hang | **Yes** (shim) |
+| `tests/integration/ingest.test.ts` | 202/200/409 semantics, 10-way concurrent duplicate, outbox atomicity via injected failure, forged/tampered/replayed/stale requests, indistinguishable unknown source, rotation + revocation, paused/deleted, payload rules, 413/415, per-source rate limit, per-tenant backpressure | **Not executed by the author** |
+| `tests/integration/redis-limiter.test.ts` | counting, window roll, 50-way concurrency, TTL always set | **Not executed by the author**; skips itself when no Redis is reachable |

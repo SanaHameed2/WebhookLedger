@@ -87,3 +87,13 @@ export const AuditQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().max(200).optional(),
 });
+
+// ---------- ingest envelope (the signed request body) ----------
+export const IngestEnvelope = z
+  .object({
+    type: z.string().regex(/^[A-Za-z0-9._:-]{1,255}$/, "1-255 characters: letters, digits, . _ : -"),
+    data: z.record(z.string(), z.unknown()),
+    sequence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  })
+  .strict();
+export type IngestEnvelope = z.infer<typeof IngestEnvelope>;

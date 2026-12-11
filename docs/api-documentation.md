@@ -32,4 +32,47 @@ Every mutating request (anything but GET) must send `X-CSRF-Token` (returned by 
 | POST | `/api/v1/tenants/:tid/sources/:sid/secrets/:version/revoke` | secret.rotate | previous secrets only; idempotent |
 | GET | `/api/v1/tenants/:tid/audit-logs?limit&cursor` | audit.read | keyset pagination, `meta.next_cursor` |
 
-Not implemented yet: ingest, events, attempts, replay, API keys, dashboard stats (M3-M5).
+## Ingest (M3)
+
+`POST /api/v1/ingest/:sourceId` : authenticated by signature, **not** by session (no cookie, no CSRF).
+
+| Header | Required | Meaning |
+|---|---|---|
+| `Content-Type: application/json` | yes | anything else is `415` |
+| `X-Ledger-Timestamp` | yes | unix seconds; accepted within +/- 300 s of server time |
+| `Idempotency-Key` | yes | 1-255 chars of `A-Z a-z 0-9 _ : ~ + = / @ -`. **No dots** (see ADR-0003) |
+| `X-Ledger-Signature` | yes | `v1=<hex>`; several comma-separated values allowed (sender-side rotation) |
+
+`signature = hex( HMAC-SHA256( secret, "<timestamp>.<idempotency-key>." + <raw body bytes> ) )`
+
+Body (signed bytes): `{ "type": "invoice.paid", "data": { ... }, "sequence": 12 }`. `type` 1-255 of `A-Za-z0-9._:-`, `data` must be a JSON object, `sequence` optional non-negative integer (passed through; ordering is **not** guaranteed). Unknown fields are rejected. Max nesting 32, max size per source (default 256 KiB, up to 1 MiB).
+
+Sender example (Node):
+
+```js
+import { createHmac, randomUUID } from "node:crypto";
+const body = JSON.stringify({ type: "invoice.paid", data: { id: "inv_1" } });
+const ts = String(Math.floor(Date.now() / 1000));
+const key = "evt_" + randomUUID();                     // stable across retries of the SAME event
+const sig = createHmac("sha256", process.env.SIGNING_SECRET).update(`${ts}.${key}.`).update(body).digest("hex");
+await fetch(`${API}/api/v1/ingest/${SOURCE_ID}`, {
+  method: "POST",
+  headers: { "content-type": "application/json", "x-ledger-timestamp": ts, "idempotency-key": key, "x-ledger-signature": `v1=${sig}` },
+  body,                                              // send EXACTLY the bytes you signed
+});
+```
+
+| Status | Meaning |
+|---|---|
+| `202` | accepted and durably stored: `{event_id, status:"received", duplicate:false}` |
+| `200` | duplicate of an earlier identical request: same `event_id`, `duplicate:true` |
+| `400` | malformed headers/body/envelope (explicit message) |
+| `401` | **one generic answer** for unknown source, bad signature, stale/future timestamp, revoked secret |
+| `409` | `idempotency_conflict` (same key, different payload) or source paused/disabled |
+| `413` / `415` | too large for this source / not JSON |
+| `429` | per-source or per-tenant rate limit; `Retry-After` set |
+| `503` | tenant backlog too large (backpressure); `Retry-After: 30` |
+
+The acknowledgement never waits for delivery. Delivery starts in M4; until then accepted events wait in `outbox_events`.
+
+Not implemented yet: event listing/detail, attempts, replay, API keys, dashboard stats (M4-M5).

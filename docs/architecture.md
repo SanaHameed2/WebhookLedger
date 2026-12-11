@@ -19,9 +19,9 @@ Postgres is the source of truth. Redis only schedules; losing Redis delays work 
 
 | Guarantee | Status |
 |---|---|
-| Durable persistence before acknowledging ingest | Designed (M3) |
-| Duplicate detection by DB unique constraint | **Schema implemented & tested in CI (M1)**; ingest path M3 |
-| Atomic event + outbox write | Schema ready; ingest M3 |
+| Durable persistence before acknowledging ingest | **Implemented (M3)**: 202 is sent only after COMMIT |
+| Duplicate detection by DB unique constraint | **Implemented (M3)**, incl. 10-way concurrent race test |
+| Atomic event + outbox write | **Implemented (M3)**, with an injected-failure rollback test |
 | At-least-once delivery to destinations | Designed (M4). **Exactly-once is not claimed** |
 | Idempotent consumer (CAS on generation/status; `UNIQUE(event_id, attempt_no)`) | Constraint implemented; worker M4 |
 | Tenant isolation at DB level (RLS, fail-closed) | **Implemented, tested against real roles in CI** |
@@ -42,6 +42,7 @@ Postgres is the source of truth. Redis only schedules; losing Redis delays work 
 | Dockerfiles, compose, CI | ✔ | CI (lint, typecheck, unit, integration, 4 image builds) was green at the end of M1. `docker compose up` runtime boot not yet observed |
 | **M2** Auth: register/login/logout, server-side sessions, CSRF, login throttling | ✔ written | see testing-strategy for what has actually been executed |
 | **M2** Workspaces, members, RBAC matrix (domain) enforced per route, last-admin rule | ✔ written | |
+| **M3** Signed ingest (HMAC v1, timestamp window, idempotency, 409 on key reuse), transactional outbox write, rate limits, backpressure | ✔ written | Outbox rows are not consumed until the M4 relay exists |
 | **M2** Sources CRUD, destination URL SSRF policy, AES-256-GCM secrets, zero-downtime rotation, audit trail | ✔ written | DNS-resolution SSRF checks arrive with delivery (M4) |
 
 ## Deviations from the reviewed proposal
