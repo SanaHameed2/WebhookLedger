@@ -16,3 +16,8 @@ BullMQ for scheduling. **PostgreSQL remains the source of truth** for event stat
 + Mature delayed/retry semantics.
 - BullMQ has no native DLQ and per-key ordering (Groups) is a paid feature: see ADR-0006 and the documented ordering non-guarantee.
 - Redis loss must be survivable: guaranteed by outbox + reconciler (ADR-0004), to be proven by an integration test in M4.
+
+## Addendum (M4a)
+
+The relay moves the event to `queued` *before* adding the job, inside the same transaction. A worker that receives the job instantly blocks on that row lock until the relay commits, then claims it. Without this ordering a fast worker could see `received`, treat the job as stale, and the event would be stranded.
+`maxmemory-policy noeviction` is verified at worker startup (warning in development, refusal to start in production).

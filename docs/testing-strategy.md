@@ -32,3 +32,17 @@ At the end of M1, in the authoring sandbox (no network, no Postgres, no Docker):
 | `apps/api` limiter unit | memory window, fail-open on error and on hang | **Yes** (shim) |
 | `tests/integration/ingest.test.ts` | 202/200/409 semantics, 10-way concurrent duplicate, outbox atomicity via injected failure, forged/tampered/replayed/stale requests, indistinguishable unknown source, rotation + revocation, paused/deleted, payload rules, 413/415, per-source rate limit, per-tenant backpressure | **Not executed by the author** |
 | `tests/integration/redis-limiter.test.ts` | counting, window roll, 50-way concurrency, TTL always set | **Not executed by the author**; skips itself when no Redis is reachable |
+
+## Milestone 4a status
+
+| Suite | Content | Executed so far |
+|---|---|---|
+| `packages/domain` retry, redact, keyringFromEnv | backoff ceiling/cap/jitter bounds/floor/Retry-After, status classification, dead-letter decision, secret redaction (incl. 5 MB hostile input), env keyring | **Yes** (shim). Found and fixed a lenient Retry-After parser (`Date.parse("-5")` was accepted). Mutations (jitter removed) fail tests |
+| `apps/worker` safe DNS lookup | public passes in both Node callback shapes; any internal address blocks, also hidden among public ones; IP literals; ENOTFOUND; resolver errors | **Yes** (shim). Mutation "check only the first address" fails a test |
+| `tests/integration/delivery.test.ts` | end-to-end signed delivery verified with the source secret, retries, dead-letter + audit, permanent 4xx, 429, timeout, SSRF at delivery, deleted source, 3-way racing consumers, replay generation, concurrent relays | **Not executed by the author** (needs Postgres, Redis, undici, BullMQ). Skips itself when Redis is unreachable |
+
+### Test database
+
+Integration tests can run against their own database so they never write into the development database.
+Set `TEST_DATABASE_NAME=webhookledger_test` in `.env`, then once: `pnpm db:test:setup` and `pnpm db:migrate:test`.
+`pnpm db:test:reset` drops and recreates it. CI does not set the variable and uses its own database.

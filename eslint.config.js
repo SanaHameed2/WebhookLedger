@@ -20,6 +20,11 @@ export default tseslint.config(
     },
   },
   {
+    // Plain Node scripts: Node globals, and process.stdout instead of console.
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: { process: "readonly", URL: "readonly" } },
+  },
+  {
     // Tests build SQL from static, hard-coded table names only (never user input).
     files: ["tests/**/*.ts", "**/*.test.ts"],
     rules: { "no-restricted-syntax": "off" },

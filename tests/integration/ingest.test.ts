@@ -5,7 +5,7 @@ import { buildApp } from "../../apps/api/src/app.js";
 import { createServices } from "../../apps/api/src/services.js";
 import { createPool } from "../../packages/db/src/index.js";
 import { createKeyring, signRequest } from "../../packages/domain/src/index.js";
-import { owner } from "./helpers.js";
+import { dbUrl, owner } from "./helpers.js";
 
 const PASSWORD = "correct-horse-battery-staple";
 const V1 = "/api/v1";
@@ -62,7 +62,7 @@ const eventsOf = (sourceId: string, key?: string) =>
     : count("SELECT count(*) AS n FROM events WHERE source_id = $1 AND idempotency_key = $2", [sourceId, key]);
 
 beforeAll(async () => {
-  pool = createPool({ connectionString: process.env["DATABASE_URL_APP"] ?? "", applicationName: "wl-ingest-test" });
+  pool = createPool({ connectionString: dbUrl("DATABASE_URL_APP"), applicationName: "wl-ingest-test" });
   o = owner();
   api = buildApp({ logLevel: "silent", readinessChecks: {}, services: baseServices() });
   lowCapApi = buildApp({ logLevel: "silent", readinessChecks: {}, services: baseServices({ maxPendingPerTenant: 3 }) });

@@ -16,6 +16,9 @@
     "test:integration": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run --project integration",
     "test:e2e": "playwright test",
     "db:migrate": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/db', 'migrate'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
+    "db:test:setup": "node --env-file-if-exists=.env scripts/setup-test-db.mjs",
+    "db:test:reset": "node --env-file-if-exists=.env scripts/setup-test-db.mjs --reset",
+    "db:migrate:test": "node --env-file-if-exists=.env scripts/migrate-test.mjs",
     "dev:api": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/api', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
     "dev:worker": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/worker', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\"",
     "dev:web": "node --env-file-if-exists=.env -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync('pnpm', ['--filter', '@wl/web', 'dev'], { stdio: 'inherit', shell: true }); process.exit(r.status ?? 1);\""

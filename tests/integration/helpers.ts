@@ -1,15 +1,23 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 
-function url(name: string): string {
+/**
+ * Connection string for a role. When TEST_DATABASE_NAME is set (local dev: webhookledger_test) the database
+ * name is swapped so tests never touch the development database. CI leaves it unset and uses its own database.
+ */
+export function dbUrl(name: "DATABASE_URL_OWNER" | "DATABASE_URL_APP" | "DATABASE_URL_WORKER"): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is required for integration tests`);
-  return v;
+  const testDb = process.env["TEST_DATABASE_NAME"];
+  if (!testDb) return v;
+  const u = new URL(v);
+  u.pathname = `/${testDb}`;
+  return u.toString();
 }
 
-export const owner = () => new pg.Pool({ connectionString: url("DATABASE_URL_OWNER"), max: 2 });
-export const app = () => new pg.Pool({ connectionString: url("DATABASE_URL_APP"), max: 2 });
-export const worker = () => new pg.Pool({ connectionString: url("DATABASE_URL_WORKER"), max: 2 });
+export const owner = () => new pg.Pool({ connectionString: dbUrl("DATABASE_URL_OWNER"), max: 2 });
+export const app = () => new pg.Pool({ connectionString: dbUrl("DATABASE_URL_APP"), max: 2 });
+export const worker = () => new pg.Pool({ connectionString: dbUrl("DATABASE_URL_WORKER"), max: 2 });
 
 /** Run `fn` as a runtime role with the same tenant-context mechanism the application uses. */
 export async function asTenant<T>(pool: pg.Pool, tenantId: string | null, userId: string | null, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {

@@ -80,3 +80,17 @@ export function generateSigningSecret(): string {
 export function secretAad(tenantId: string, sourceId: string, version: number): string {
   return `${tenantId}:${sourceId}:${version}`;
 }
+
+/**
+ * Builds the keyring from environment variables named SECRETS_KEK_<ID> (ID lower-cased; empty values ignored),
+ * e.g. SECRETS_KEK_V1 -> key id "v1". Used by every process that must decrypt signing secrets.
+ */
+export function keyringFromEnv(env: Readonly<Record<string, string | undefined>>, activeKeyId: string): Keyring {
+  const keys: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    const m = /^SECRETS_KEK_(.+)$/.exec(name);
+    if (!m || m[1] === "ACTIVE_ID" || !value) continue;
+    keys[(m[1] ?? "").toLowerCase()] = value;
+  }
+  return createKeyring(activeKeyId, keys);
+}

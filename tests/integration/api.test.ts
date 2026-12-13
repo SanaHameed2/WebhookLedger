@@ -5,9 +5,9 @@ import { buildApp } from "../../apps/api/src/app.js";
 import { createServices } from "../../apps/api/src/services.js";
 import { createPool } from "../../packages/db/src/index.js";
 import { createKeyring, open, secretAad } from "../../packages/domain/src/index.js";
-import { app as roleAppPool, asTenant } from "./helpers.js";
+import { app as roleAppPool, asTenant, dbUrl } from "./helpers.js";
 
-type HTTPMethods = "DELETE" | "GET" | "HEAD" | "PATCH" | "POST" | "PUT" | "OPTIONS";
+type HTTPMethods = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 const PASSWORD = "correct-horse-battery-staple";
 const rand = () => randomBytes(4).toString("hex");
@@ -48,7 +48,7 @@ async function addMember(admin: Client, tenantId: string, user: Client, role: st
 const SRC = { name: "Billing", destination_url: "https://hooks.example.com/webhook" };
 
 beforeAll(async () => {
-  pool = createPool({ connectionString: process.env["DATABASE_URL_APP"] ?? "", applicationName: "wl-api-test" });
+  pool = createPool({ connectionString: dbUrl("DATABASE_URL_APP"), applicationName: "wl-api-test" });
   raw = roleAppPool();
   const services = createServices({
     pool, keyring, production: false, sessionTtlHours: 1, allowedOrigins: [], allowDevDestinations: false,

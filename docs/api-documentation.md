@@ -75,4 +75,28 @@ await fetch(`${API}/api/v1/ingest/${SOURCE_ID}`, {
 
 The acknowledgement never waits for delivery. Delivery starts in M4; until then accepted events wait in `outbox_events`.
 
-Not implemented yet: event listing/detail, attempts, replay, API keys, dashboard stats (M4-M5).
+## Delivery (outbound, M4)
+
+Each accepted event is POSTed to the source's `destination_url`. Delivery is **at-least-once**: after a worker crash
+or a lost acknowledgement the same event can arrive again, so destinations **must de-duplicate on `X-Ledger-Event-Id`**.
+Exactly-once delivery is not provided and not claimed.
+
+| Header | Meaning |
+|---|---|
+| `Idempotency-Key` / `X-Ledger-Event-Id` | the event id (stable across retries and replays) |
+| `X-Ledger-Timestamp`, `X-Ledger-Signature: v1=<hex>` | same HMAC protocol as ingest, key = event id, secret = the source's active signing secret |
+| `X-Ledger-Delivery-Attempt` | attempt number (continues across replays) |
+| `X-Ledger-Event-Type`, `X-Ledger-Source-Timestamp`, `X-Ledger-Sequence` | metadata. **Ordering is not guaranteed**; use the timestamp/sequence if order matters to you |
+
+Body: the exact envelope that was ingested. Verify as in the ingest example, with the event id as the key.
+
+| Destination answers | Result |
+|---|---|
+| `2xx` | delivered |
+| `408`, `425`, `429`, `5xx`, timeout, connection error | retried with full-jitter exponential backoff (honours `Retry-After`, capped) up to the source's `max_attempts` |
+| other `4xx`, any `3xx` (redirects are never followed) | **dead-lettered immediately**: fix the cause, then replay (M5) |
+| resolves to / is an internal address | blocked (`ssrf_blocked`), dead-lettered |
+
+Exhausted or permanently failed events get `status = dead`; a `event.dead_lettered` audit entry is written.
+
+Not implemented yet: event listing/detail, attempt history endpoints, replay, API keys, dashboard stats (M5).
