@@ -9,8 +9,11 @@ COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @wl/api...
 RUN pnpm --filter @wl/api... build
 RUN pnpm --filter @wl/api deploy --legacy --prod /out
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    npm install --no-save --no-audit --no-fund --prefix /out @node-rs/argon2-linux-x64-musl@2.2.2
+RUN --mount=type=cache,id=npm,target=/root/.npm \
+    mkdir -p /tmp/argon2 /out/node_modules/@node-rs/argon2-linux-x64-musl && \
+    npm pack @node-rs/argon2-linux-x64-musl@2.2.2 --pack-destination /tmp/argon2 && \
+    tar -xzf /tmp/argon2/*.tgz --strip-components=1 -C /out/node_modules/@node-rs/argon2-linux-x64-musl && \
+    rm -rf /tmp/argon2
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
@@ -19,3 +22,9 @@ COPY --from=build --chown=node:node /out ./
 USER node
 EXPOSE 3000
 CMD ["node", "dist/index.js"]
+
+# One-shot migration job: `docker build --target migrate`. Runs as wl_owner, never at API runtime.
+FROM base AS migrate
+COPY . .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @wl/db...
+CMD ["pnpm", "--filter", "@wl/db", "migrate"]
