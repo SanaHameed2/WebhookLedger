@@ -9,7 +9,8 @@ COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @wl/api...
 RUN pnpm --filter @wl/api... build
 RUN pnpm --filter @wl/api deploy --legacy --prod /out
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm --dir /out install --prod --no-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    npm install --no-save --no-audit --no-fund --prefix /out @node-rs/argon2-linux-x64-musl@2.2.2
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
