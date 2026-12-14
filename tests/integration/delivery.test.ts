@@ -8,6 +8,7 @@ import { connectRedisOrNull } from "../../apps/api/src/security/redis-limiter.js
 import { createServices } from "../../apps/api/src/services.js";
 import { processDelivery } from "../../apps/worker/src/delivery/processor.js";
 import { createBullRedis } from "../../apps/worker/src/redis.js";
+import { relayOnce } from "../../apps/worker/src/relay.js";
 import { createRuntime, type Runtime } from "../../apps/worker/src/runtime.js";
 import { silentLogger } from "../../apps/worker/src/silent-logger.js";
 import { createPool } from "../../packages/db/src/index.js";
@@ -326,5 +327,21 @@ describe.skipIf(!probe)("delivery pipeline (Postgres + BullMQ + Redis + HTTP rec
     expect(receiver.hits).toHaveLength(1);
     const outbox = await o.query("SELECT publish_attempts FROM outbox_events WHERE aggregate_id = $1", [eventId]);
     expect(outbox.rows[0].publish_attempts).toBe(1);
+  });
+
+  it("relay ordering: a worker that picks the job up instantly still finds the event queued", async () => {
+    receiver.reset();
+    const sc = await newScenario({}, false);
+    const { eventId } = await ingest(sc);
+    const results: string[] = [];
+    // The worst case for the race: the job is processed inside enqueue(), before the relay returns.
+    const published = await relayOnce(
+      { pool: workerPool, log: silentLogger(), enqueue: async (job) => { results.push((await processDelivery(job, main.deps)).kind); } },
+      { tenantIds: [sc.tenantId] },
+    );
+    expect(published).toBe(1);
+    expect(results).toEqual(["delivered"]);
+    expect(receiver.hits).toHaveLength(1);
+    expect((await eventRow(eventId)).status).toBe("delivered");
   });
 });

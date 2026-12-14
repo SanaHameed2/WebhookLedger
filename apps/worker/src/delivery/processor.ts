@@ -1,5 +1,5 @@
 import type { Logger } from "pino";
-import { withTenant, withTransaction, type Pool } from "@wl/db";
+import { withTransaction, type Pool } from "@wl/db";
 import {
   decideAfterFailure,
   failureKindForStatus,
@@ -88,48 +88,33 @@ const config = (outcome: AttemptOutcome, kind: FailureKind, errorClass: string, 
   outcome, kind, httpStatus: null, latencyMs: null, errorClass, errorMessage: message, snippet: null, retryAfterMs: undefined,
 });
 
-/**
- * Performs ONE delivery attempt. Safe to call any number of times for the same job (at-least-once queue,
- * duplicate publishes, stalled-job re-runs): the claim below is a compare-and-set, so at most one caller per
- * attempt number ever proceeds; everyone else gets `stale` and does nothing.
- *
- * Guarantee: at-least-once to the destination. If this process dies after the HTTP request but before the
- * result is recorded, the lease reaper reschedules the event and the destination can receive it again.
- * Destinations must de-duplicate on `X-Ledger-Event-Id`.
- */
 export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Promise<DeliveryResult> {
   const { pool, log } = deps;
-  const tenantCtx = { tenantId: job.tenantId };
 
   // ---- 1. claim (compare-and-set) ----
-  // Blocks briefly on the row lock if the relay is still committing the 'received' -> 'queued' transition.
-  const ev = await withTenant(pool, tenantCtx, async (c) => {
-    const claimed = await c.query<ClaimedEvent>(
-      "UPDATE events SET status = 'processing', attempt_count = attempt_count + 1, next_attempt_at = NULL, " +
-        "lease_expires_at = now() + ($5::int * interval '1 millisecond') " +
-        "WHERE id = $1 AND tenant_id = $2 AND delivery_generation = $3 AND attempt_count = $4 AND status IN ('queued', 'retrying') " +
-        "RETURNING source_id, event_type, payload, source_sequence, source_timestamp",
-      [job.eventId, job.tenantId, job.generation, job.attemptNo - 1, deps.settings.leaseMs],
-    );
-    return claimed.rows[0];
-  });
+  const claimed = await pool.query<ClaimedEvent>(
+    "UPDATE events SET status = 'processing', attempt_count = attempt_count + 1, next_attempt_at = NULL, " +
+      "lease_expires_at = now() + ($5::int * interval '1 millisecond') " +
+      "WHERE id = $1 AND tenant_id = $2 AND delivery_generation = $3 AND attempt_count = $4 AND status IN ('queued', 'retrying') " +
+      "RETURNING source_id, event_type, payload, source_sequence, source_timestamp",
+    [job.eventId, job.tenantId, job.generation, job.attemptNo - 1, deps.settings.leaseMs],
+  );
+  const ev = claimed.rows[0];
 
   if (!ev) {
-    const diag = await withTenant(pool, tenantCtx, async (c) =>
-      c.query("SELECT id, tenant_id, status, delivery_generation, attempt_count FROM events WHERE id = $1", [job.eventId]),
-    ).catch((err) => ({ rows: [{ queryError: String(err) }] }));
+    const diag = await pool
+      .query("SELECT id, tenant_id, status, delivery_generation, attempt_count FROM events WHERE id = $1", [job.eventId])
+      .catch((err) => ({ rows: [{ queryError: String(err) }] }));
     log.warn({ job, dbRow: diag.rows[0] ?? null }, "stale delivery job ignored");
     return { kind: "stale" };
   }
 
   const startedAt = new Date(deps.now());
-  const src = await withTenant(pool, tenantCtx, async (c) => {
-    const srcRes = await c.query<SourceRow>(
-      "SELECT destination_url, status, max_attempts, timeout_ms, deleted_at FROM event_sources WHERE id = $1",
-      [ev.source_id],
-    );
-    return srcRes.rows[0];
-  });
+  const srcRes = await pool.query<SourceRow>(
+    "SELECT destination_url, status, max_attempts, timeout_ms, deleted_at FROM event_sources WHERE id = $1",
+    [ev.source_id],
+  );
+  const src = srcRes.rows[0];
   const maxAttempts = src?.max_attempts ?? 1;
 
   // ---- 2. decide what to send, or why we cannot ----
@@ -141,13 +126,11 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
   } else if (ev.payload === null || ev.payload === undefined) {
     attempt = config("internal_error", "permanent", "payload_purged", "payload was removed by the retention policy");
   } else {
-    const row = await withTenant(pool, tenantCtx, async (c) => {
-      const secretRes = await c.query<{ version: number; ciphertext: Buffer; nonce: Buffer; key_id: string }>(
-        "SELECT version, ciphertext, nonce, key_id FROM source_secrets WHERE source_id = $1 AND status = 'active'",
-        [ev.source_id],
-      );
-      return secretRes.rows[0];
-    });
+    const secretRes = await pool.query<{ version: number; ciphertext: Buffer; nonce: Buffer; key_id: string }>(
+      "SELECT version, ciphertext, nonce, key_id FROM source_secrets WHERE source_id = $1 AND status = 'active'",
+      [ev.source_id],
+    );
+    const row = secretRes.rows[0];
     let secret: string | null = null;
     let decryptFailed = false;
     if (row) {
@@ -164,7 +147,6 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
     } else {
       const body = JSON.stringify(ev.payload);
       const timestamp = String(Math.floor(deps.now() / 1000));
-      // Same signing protocol as ingest: the destination verifies with the secret it was given at source creation.
       const headers: Record<string, string> = {
         "content-type": "application/json",
         "user-agent": "WebhookLedger/1.0",
@@ -181,7 +163,7 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
       if (res.outcome === "success") kind = "success";
       else if (res.outcome === "ssrf_blocked") kind = "permanent";
       else if (res.outcome === "http_error" && res.httpStatus !== null) kind = failureKindForStatus(res.httpStatus);
-      else kind = "retryable"; // timeouts and network errors: the destination may recover
+      else kind = "retryable";
       attempt = {
         outcome: res.outcome, kind, httpStatus: res.httpStatus, latencyMs: res.latencyMs, errorClass: res.errorClass,
         errorMessage: res.errorMessage, snippet: res.snippet, retryAfterMs: res.retryAfterMs,
@@ -190,12 +172,9 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
   }
 
   // ---- 3. record the attempt and the new event state atomically ----
-  // Only this worker holds the claim for this attempt number, so reading the count first is race-free.
-  const prior = await withTenant(pool, tenantCtx, async (c) =>
-    c.query<{ n: number }>(
-      "SELECT count(*)::int AS n FROM delivery_attempts WHERE event_id = $1 AND delivery_generation = $2",
-      [job.eventId, job.generation],
-    ),
+  const prior = await pool.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM delivery_attempts WHERE event_id = $1 AND delivery_generation = $2",
+    [job.eventId, job.generation],
   );
   const attemptsInGeneration = (prior.rows[0]?.n ?? 0) + 1;
   const next: "delivered" | "retry" | "dead" = attempt.kind === "success" ? "delivered" : decideAfterFailure(attempt.kind, attemptsInGeneration, maxAttempts);
@@ -204,7 +183,6 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
 
   try {
     await withTransaction(pool, async (c) => {
-      await c.query("SELECT set_config('app.tenant_id', $1, true)", [job.tenantId]);
       await c.query(
         "INSERT INTO delivery_attempts (tenant_id, event_id, delivery_generation, attempt_no, trigger, started_at, finished_at, outcome, " +
           "http_status, latency_ms, error_class, error_message, response_snippet, job_id, worker_id) " +
@@ -236,8 +214,6 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
       }
     });
   } catch (err) {
-    // Unique violation on (event_id, attempt_no) or a failed guard: another actor (the lease reaper) already
-    // settled this attempt. Do not double-count; our result is discarded.
     if (err instanceof LostClaim || (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "23505")) {
       log.warn({ event_id: job.eventId, attempt_no: job.attemptNo }, "delivery result discarded: claim was lost");
       return { kind: "stale" };
