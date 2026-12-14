@@ -10,9 +10,10 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN pnpm --filter @wl/api... build
 RUN pnpm --filter @wl/api deploy --legacy --prod /out
 RUN --mount=type=cache,id=npm,target=/root/.npm \
-    mkdir -p /tmp/argon2 /out/node_modules/@node-rs/argon2-linux-x64-musl && \
-    npm pack @node-rs/argon2-linux-x64-musl@2.2.2 --pack-destination /tmp/argon2 && \
-    tar -xzf /tmp/argon2/*.tgz --strip-components=1 -C /out/node_modules/@node-rs/argon2-linux-x64-musl && \
+    mkdir -p /tmp/argon2 /out/node_modules/@node-rs/argon2 /out/node_modules/@node-rs/argon2-linux-x64-musl && \
+    npm pack @node-rs/argon2@2.2.2 @node-rs/argon2-linux-x64-musl@2.2.2 --pack-destination /tmp/argon2 && \
+    tar -xzf /tmp/argon2/node-rs-argon2-2.2.2.tgz --strip-components=1 -C /out/node_modules/@node-rs/argon2 && \
+    tar -xzf /tmp/argon2/node-rs-argon2-linux-x64-musl-2.2.2.tgz --strip-components=1 -C /out/node_modules/@node-rs/argon2-linux-x64-musl && \
     rm -rf /tmp/argon2
 
 FROM node:22-alpine AS runtime
