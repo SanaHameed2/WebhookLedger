@@ -4,7 +4,14 @@
  * cannot silently corrupt state. Keep both in sync (an integration test in M3
  * compares them).
  */
-export const EVENT_STATUSES = ["received", "queued", "processing", "retrying", "delivered", "dead"] as const;
+export const EVENT_STATUSES = [
+  "received",
+  "queued",
+  "processing",
+  "retrying",
+  "delivered",
+  "dead",
+] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
 const TRANSITIONS: Readonly<Record<EventStatus, readonly EventStatus[]>> = {
@@ -37,4 +44,22 @@ export function assertTransition(from: EventStatus, to: EventStatus): void {
 
 export function allowedTransitions(from: EventStatus): readonly EventStatus[] {
   return TRANSITIONS[from];
+}
+
+export type ReplayDecision =
+  | { ok: true; targetStatus: "queued" }
+  | { ok: false; reason: "confirm_required" | "not_replayable" };
+
+export function replayDecision(status: EventStatus, confirmDelivered: boolean): ReplayDecision {
+  if (status === "dead") {
+    return { ok: true, targetStatus: "queued" };
+  }
+
+  if (status === "delivered") {
+    return confirmDelivered
+      ? { ok: true, targetStatus: "queued" }
+      : { ok: false, reason: "confirm_required" };
+  }
+
+  return { ok: false, reason: "not_replayable" };
 }

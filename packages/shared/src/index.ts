@@ -83,10 +83,38 @@ export const UpdateSourceBody = z
 
 export const RotateSecretBody = z.object({ overlap_hours: z.number().int().min(0).max(168).default(24) }).strict();
 
+// ---------- M5a: events, replay, stats, audit filters ----------
+
 export const AuditQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  cursor: z.string().max(200).optional(),
+  cursor: z.string().max(300).optional(),
+  action: z.string().trim().min(1).max(100).optional(),
+  resource_id: z.string().uuid().optional(),
 });
+
+// from/to require an explicit offset (e.g. Z or +05:30) to avoid guessing timezones.
+// Query params are NOT strict; unknown params are stripped.
+export const EventListQuery = z
+  .object({
+    status: EventStatus.optional(),
+    source_id: z.string().uuid().optional(),
+    // event id (uuid), exact idempotency key, or exact event type
+    q: z.string().trim().min(1).max(255).optional(),
+    from: z.string().datetime({ offset: true }).optional(),
+    to: z.string().datetime({ offset: true }).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    cursor: z.string().max(300).optional(),
+  })
+  .refine(
+    (q) => q.from === undefined || q.to === undefined || Date.parse(q.from) < Date.parse(q.to),
+    { message: "from must be earlier than to", path: ["from"] },
+  );
+
+// Empty body is allowed (parsed as {}).
+export const ReplayBody = z.object({ confirm_delivered: z.boolean().default(false) }).strict();
+
+// Only mapped server constants reach SQL.
+export const StatsQuery = z.object({ window: z.enum(["24h", "7d"]).default("24h") });
 
 // ---------- ingest envelope (the signed request body) ----------
 export const IngestEnvelope = z

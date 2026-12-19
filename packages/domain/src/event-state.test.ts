@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_STATUSES, InvalidTransitionError, assertTransition, canTransition } from "./event-state.js";
+import {
+  EVENT_STATUSES,
+  InvalidTransitionError,
+  assertTransition,
+  canTransition,
+  replayDecision,
+} from "./event-state.js";
 
 describe("event state machine", () => {
   it("allows the happy path", () => {
@@ -32,5 +38,22 @@ describe("event state machine", () => {
 
   it("assertTransition throws a typed error", () => {
     expect(() => assertTransition("dead", "delivered")).toThrow(InvalidTransitionError);
+  });
+
+  describe("replayDecision", () => {
+    it("allows dead events without confirmation", () => {
+      expect(replayDecision("dead", false)).toEqual({ ok: true, targetStatus: "queued" });
+    });
+
+    it("requires confirm_delivered for delivered events", () => {
+      expect(replayDecision("delivered", false)).toEqual({ ok: false, reason: "confirm_required" });
+      expect(replayDecision("delivered", true)).toEqual({ ok: true, targetStatus: "queued" });
+    });
+
+    it("rejects in-flight and unqueued states", () => {
+      for (const status of ["received", "queued", "processing", "retrying"] as const) {
+        expect(replayDecision(status, true)).toEqual({ ok: false, reason: "not_replayable" });
+      }
+    });
   });
 });
