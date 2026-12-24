@@ -6,6 +6,7 @@ import { ApiError } from "./errors.js";
 import { authRoutes } from "./routes/auth.js";
 import { ingestRoutes } from "./routes/ingest.js";
 import { auditRoutes } from "./routes/audit.js";
+import { eventRoutes } from "./routes/events.js";
 import { sourceRoutes } from "./routes/sources.js";
 import { tenantRoutes } from "./routes/tenants.js";
 import { loggerOptions } from "./logger.js";
@@ -136,6 +137,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         tenantRoutes(api, services);
         sourceRoutes(api, services);
         auditRoutes(api, services);
+        eventRoutes(api, services);
         // Ingest needs the exact request bytes for HMAC verification, so it lives in its own scope with a
         // raw-buffer JSON parser. Everything else keeps Fastify's normal parsing.
         await api.register(async (ingest) => {
