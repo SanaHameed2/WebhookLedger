@@ -1,19 +1,30 @@
 import { hash, verify } from "@node-rs/argon2";
 
-// argon2id, OWASP minimum profile (19 MiB, 2 iterations, 1 lane). Raise memory/time as hardware allows.
-const OPTIONS = { memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
+// Argon2id (2) OWASP minimum profile: 19 MiB, 2 iterations, 1 lane.
+const OPTIONS = {
+  algorithm: 2,
+  memoryCost: 19_456,
+  timeCost: 2,
+  parallelism: 1,
+} as const;
 
 export const hashPassword = (password: string): Promise<string> => hash(password, OPTIONS);
 
-let dummy: Promise<string> | undefined;
+let dummyHashPromise: Promise<string> | undefined;
 
-/**
- * Verifies a password. When the account does not exist (`stored === null`) a verification against a
- * dummy hash is still performed so response time does not reveal whether the email is registered.
- */
+function getDummyHash(): Promise<string> {
+  if (!dummyHashPromise) {
+    dummyHashPromise = hash("timing-equalisation-dummy", OPTIONS).catch((err) => {
+      dummyHashPromise = undefined;
+      throw err;
+    });
+  }
+  return dummyHashPromise;
+}
+
 export async function verifyPassword(stored: string | null, password: string): Promise<boolean> {
-  dummy ??= hash("timing-equalisation-dummy", OPTIONS);
-  const target = stored ?? (await dummy);
+  if (password.length === 0) return false;
+  const target = stored ?? (await getDummyHash());
   try {
     const ok = await verify(target, password);
     return stored !== null && ok;

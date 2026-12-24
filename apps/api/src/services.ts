@@ -1,6 +1,6 @@
 import type { Pool } from "@wl/db";
 import type { Keyring, UrlPolicyOptions } from "@wl/domain";
-import { MemoryFixedWindowLimiter, type AsyncLimiter } from "./security/limiter.js";
+import { MemoryFixedWindowLimiter, type AsyncLimiter } from "@wl/queue";
 import { RateLimiter } from "./security/rate-limit.js";
 
 export interface Services {

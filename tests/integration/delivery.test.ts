@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../../apps/api/src/app.js";
-import { connectRedisOrNull } from "../../apps/api/src/security/redis-limiter.js";
 import { createServices } from "../../apps/api/src/services.js";
 import { processDelivery } from "../../apps/worker/src/delivery/processor.js";
 import { createBullRedis } from "../../apps/worker/src/redis.js";
@@ -13,6 +12,7 @@ import { createRuntime, type Runtime } from "../../apps/worker/src/runtime.js";
 import { silentLogger } from "../../apps/worker/src/silent-logger.js";
 import { createPool } from "../../packages/db/src/index.js";
 import { createKeyring, signRequest, verifySignature } from "../../packages/domain/src/index.js";
+import { connectRedisOrNull } from "../../packages/queue/src/redis-limiter.js";
 import { dbUrl, owner } from "./helpers.js";
 
 const REDIS_URL = process.env["REDIS_URL"] ?? "redis://localhost:6379";

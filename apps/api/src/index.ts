@@ -1,10 +1,9 @@
 import { Redis } from "ioredis";
 import { createPool, pingDb } from "@wl/db";
 import { createKeyring } from "@wl/domain";
+import { FailOpenLimiter, RedisFixedWindowLimiter } from "@wl/queue";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
-import { FailOpenLimiter } from "./security/limiter.js";
-import { RedisFixedWindowLimiter } from "./security/redis-limiter.js";
 import { createServices } from "./services.js";
 
 async function main(): Promise<void> {

@@ -47,6 +47,9 @@ importers:
       '@wl/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@wl/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@wl/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -150,6 +153,12 @@ importers:
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
+
+  packages/queue:
+    dependencies:
+      ioredis:
+        specifier: ^5.4.1
+        version: 5.11.1
 
   packages/shared:
     dependencies:
