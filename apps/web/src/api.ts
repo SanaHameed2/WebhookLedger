@@ -1,0 +1,67 @@
+export interface User {
+  id: string;
+  email: string;
+  display_name: string | null;
+}
+export interface Workspace {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+}
+export interface Me {
+  user: User;
+  workspaces: Workspace[];
+  csrf_token: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Kept in memory only; /auth/me returns it again after a page reload.
+let csrfToken = "";
+
+async function request(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
+
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    headers,
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  if (res.status === 204) return null;
+
+  const json = (await res.json().catch(() => null)) as { data?: unknown; error?: { message?: string } } | null;
+  if (!res.ok) throw new ApiError(res.status, json?.error?.message ?? `Request failed (${res.status})`);
+  return json?.data;
+}
+
+export async function getMe(): Promise<Me> {
+  const me = (await request("GET", "/auth/me")) as Me;
+  csrfToken = me.csrf_token;
+  return me;
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  await request("POST", "/auth/login", { email, password });
+}
+
+export async function register(email: string, password: string, displayName: string): Promise<void> {
+  await request("POST", "/auth/register", {
+    email,
+    password,
+    ...(displayName ? { display_name: displayName } : {}),
+  });
+}
+
+export async function logout(): Promise<void> {
+  await request("POST", "/auth/logout");
+  csrfToken = "";
+}
