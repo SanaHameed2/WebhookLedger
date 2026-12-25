@@ -109,6 +109,9 @@ importers:
       '@wl/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@wl/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       bullmq:
         specifier: ^5.34.0
         version: 5.81.6

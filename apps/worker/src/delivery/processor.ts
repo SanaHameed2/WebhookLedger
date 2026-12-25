@@ -12,6 +12,7 @@ import {
   type Keyring,
 } from "@wl/domain";
 import type { HttpDeliverer } from "./http.js";
+import type { DestinationGate } from "./gate.js";
 
 /** One scheduled delivery attempt. `attemptNo` is the attempt this job is allowed to perform. */
 export interface DeliveryJob {
@@ -27,7 +28,9 @@ export type DeliveryResult =
   | { readonly kind: "stale" }
   | { readonly kind: "delivered" }
   | { readonly kind: "retry"; readonly delayMs: number }
-  | { readonly kind: "dead"; readonly errorClass: string };
+  | { readonly kind: "dead"; readonly errorClass: string }
+  /** Destination is protected (open breaker or rate limit). No attempt was consumed. */
+  | { readonly kind: "deferred"; readonly delayMs: number };
 
 export interface DeliverySettings {
   readonly backoff: BackoffPolicy;
@@ -46,6 +49,8 @@ export interface DeliveryDeps {
   readonly workerId: string;
   readonly settings: DeliverySettings;
   readonly log: Logger;
+  /** Per-destination breaker and rate limit. Optional: absent means no protection (used by older tests). */
+  readonly gate?: DestinationGate;
 }
 
 type AttemptOutcome = "success" | "http_error" | "timeout" | "network_error" | "ssrf_blocked" | "circuit_open" | "internal_error";
@@ -88,8 +93,34 @@ const config = (outcome: AttemptOutcome, kind: FailureKind, errorClass: string, 
   outcome, kind, httpStatus: null, latencyMs: null, errorClass, errorMessage: message, snippet: null, retryAfterMs: undefined,
 });
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "invalid";
+  }
+}
+
 export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Promise<DeliveryResult> {
   const { pool, log } = deps;
+
+  // ---- 0. destination protection, BEFORE the claim so a deferred job consumes no attempt ----
+  let gateKey: string | null = null;
+  if (deps.gate) {
+    const dest = await pool.query<{ destination_url: string }>(
+      "SELECT s.destination_url FROM events e JOIN event_sources s ON s.id = e.source_id WHERE e.id = $1 AND e.tenant_id = $2",
+      [job.eventId, job.tenantId],
+    );
+    const url = dest.rows[0]?.destination_url;
+    if (url !== undefined) {
+      gateKey = `${job.tenantId}:${hostOf(url)}`;
+      const admission = await deps.gate.admit(gateKey);
+      if (!admission.admitted) {
+        log.info({ event_id: job.eventId, delay_ms: admission.delayMs }, "delivery deferred: destination protected");
+        return { kind: "deferred", delayMs: admission.delayMs };
+      }
+    }
+  }
 
   // ---- 1. claim (compare-and-set) ----
   const claimed = await pool.query<ClaimedEvent>(
@@ -219,6 +250,13 @@ export async function processDelivery(job: DeliveryJob, deps: DeliveryDeps): Pro
       return { kind: "stale" };
     }
     throw err;
+  }
+
+  // ---- 3b. feed the breaker. Only real contact with the destination counts (not config or secret problems). ----
+  if (gateKey !== null && deps.gate) {
+    const contacted = attempt.outcome === "timeout" || attempt.outcome === "network_error" || attempt.outcome === "http_error";
+    if (attempt.kind === "success") await deps.gate.report(gateKey, "success");
+    else if (contacted && attempt.kind === "retryable") await deps.gate.report(gateKey, "retryable");
   }
 
   log.info(

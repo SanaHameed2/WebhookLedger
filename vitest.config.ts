@@ -2,7 +2,6 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    fileParallelism: false,
     projects: [
       {
         resolve: { conditions: ["development"] },
@@ -16,8 +15,10 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
+          // Integration files share one Postgres database and one Redis: run them one after another.
+          fileParallelism: false,
           testTimeout: 30_000,
-          hookTimeout: 120_000, // Testcontainers startup
+          hookTimeout: 120_000,
           pool: "forks",
         },
       },
