@@ -2,6 +2,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // Integration files share one Postgres database and one Redis, so files run one after another.
+    // This is a root-only option, so it applies to unit tests too.
+    fileParallelism: false,
     projects: [
       {
         resolve: { conditions: ["development"] },
@@ -15,8 +18,6 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
-          // Integration files share one Postgres database and one Redis: run them one after another.
-          fileParallelism: false,
           testTimeout: 30_000,
           hookTimeout: 120_000,
           pool: "forks",
