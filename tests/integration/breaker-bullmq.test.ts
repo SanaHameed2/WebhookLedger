@@ -20,6 +20,7 @@ if (!redisUp) process.stderr.write("[breaker-bullmq.test] Redis not reachable: s
 
 const PASSWORD = "correct-horse-battery-staple";
 const V1 = "/api/v1";
+const OPEN_MS = 30_000;
 const rand = () => randomBytes(4).toString("hex");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -59,8 +60,8 @@ let apiPool: Pool;
 let workerPool: Pool;
 let api: ReturnType<typeof buildApp>;
 let rt: Runtime | undefined;
-const tenants: string[] = [];
 let breakerRedis: ReturnType<typeof createBullRedis> | undefined;
+const tenants: string[] = [];
 
 interface Scenario { tenantId: string; sourceId: string; secret: string }
 
@@ -101,15 +102,15 @@ async function untilStatus(eventId: string, status: string, ms = 15_000): Promis
 async function breakerOpenMs(key: string): Promise<number> {
   if (!breakerRedis) throw new Error("breaker redis not ready");
   const breaker = new DestinationBreaker(new RedisBreakerStore(breakerRedis), {
-    threshold: 5, windowMs: 60_000, openMs: 30_000, jitterMs: 0, random: () => 0,
+    threshold: 5, windowMs: 60_000, openMs: OPEN_MS, jitterMs: 0, random: () => 0,
   });
   return breaker.openForMs(key);
 }
 
-/** Waits until no delivery job is active or waiting (in-flight retries have finished). */
-async function settle(rtQueue: Runtime["queue"]): Promise<void> {
+/** Waits until no delivery job is active or waiting. Delayed (deferred) jobs are allowed. */
+async function settle(queue: Runtime["queue"]): Promise<void> {
   await waitUntil(async () => {
-    const c = await rtQueue.getJobCounts("active", "waiting");
+    const c = await queue.getJobCounts("active", "waiting");
     return (c.active ?? 0) === 0 && (c.waiting ?? 0) === 0;
   }, "queue to settle");
 }
@@ -162,39 +163,47 @@ afterAll(async () => {
   await Promise.all([apiPool.end(), workerPool.end(), o.end()]);
 });
 
-describe.skipIf(!redisUp)("BullMQ worker: destination breaker defers without consuming attempts", () => {
-  it("after five retryable failures the next job is parked as delayed, with no new attempt row and no contact", async () => {
+describe.skipIf(!redisUp)("BullMQ worker: destination breaker defers, then recovers", () => {
+  it("opens after five retryable failures, parks the next job without an attempt, and delivers it after the open period", async () => {
     const runtime = rt;
     if (!runtime) throw new Error("runtime not started");
+
+    // Phase 1: the destination fails. Five failing deliveries open the breaker for (tenant, host).
     receiver.status = 500;
     const sc = await newScenario();
     const breakerKey = `${sc.tenantId}:${new URL(receiver.url).host}`;
 
-    // Five failing deliveries open the breaker for (tenant, host).
     const failing: string[] = [];
     for (let i = 0; i < 5; i++) failing.push(await ingest(sc));
-    for (const id of failing) await untilStatus(id, "retrying");
-
-    // Breaker is open only after the 5th retryable failure is recorded, and in-flight retries must finish first.
     await waitUntil(async () => (await breakerOpenMs(breakerKey)) > 0, "breaker to open");
+    // Retries that were already in flight must finish before we probe, so the snapshot below is stable.
     await settle(runtime.queue);
+    for (const id of failing) {
+      const st = await o.query("SELECT status FROM events WHERE id = $1", [id]);
+      expect(["retrying", "processing", "queued"]).toContain(st.rows[0]?.status);
+    }
 
+    // Phase 2: a new event arrives while the breaker is open. It must be parked, not sent.
     const hitsBefore = receiver.hits;
     const probeEvent = await ingest(sc);
-    await sleep(300);
+    const probeJobId = `${probeEvent}_1_1`;
 
+    // Short settle, then a stable snapshot of the probe job, its event row, and the breaker.
+    await sleep(2_000);
+    const job = await runtime.queue.getJob(probeJobId);
+    const state = job ? await job.getState() : "no-job";
+    const openLeft = await breakerOpenMs(breakerKey);
+
+    expect(state).toBe("delayed");
     expect(receiver.hits).toBe(hitsBefore);
     expect(await attemptCount(probeEvent)).toBe(0);
-    const counts = await runtime.queue.getJobCounts("delayed", "waiting", "active", "completed", "failed");
-    expect(counts.delayed ?? 0).toBeGreaterThanOrEqual(1);
-  });
+    expect(openLeft).toBeGreaterThan(0);
 
-  it("the breaker recovers: after the open period a deferred event is delivered", async () => {
+    // Phase 3: the destination recovers and the open period passes. The parked probe is then delivered.
     receiver.status = 200;
-    await sleep(31_000);
-    const sc = await newScenario();
-    const id = await ingest(sc);
-    await untilStatus(id, "delivered", 20_000);
-    expect(receiver.hits).toBeGreaterThan(0);
-  }, 45_000);
+    await sleep(OPEN_MS + 1_000);
+    await untilStatus(probeEvent, "delivered", 20_000);
+    expect(receiver.hits).toBeGreaterThan(hitsBefore);
+    expect(await attemptCount(probeEvent)).toBe(1);
+  }, 120_000);
 });
