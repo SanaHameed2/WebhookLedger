@@ -3,6 +3,7 @@ import { ApiError, getMe, logout } from "./api";
 import type { Me } from "./api";
 import { Login } from "./Login";
 import { Events } from "./Events";
+import { Sources } from "./Sources";
 import { CreateWorkspace } from "./Workspace";
 
 type State =
@@ -81,7 +82,8 @@ export function App() {
             <p>No workspace yet.</p>
           )}
           <CreateWorkspace onDone={refresh} />
-          {selected && <Events key={selected.id} workspaceId={selected.id} />}
+          {selected && <Sources key={`sources-${selected.id}`} workspaceId={selected.id} />}
+          {selected && <Events key={`events-${selected.id}`} workspaceId={selected.id} />}
         </section>
       )}
     </main>

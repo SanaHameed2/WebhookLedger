@@ -92,3 +92,21 @@ export async function listEvents(workspaceId: string, status: string, cursor: st
   if (!res.ok || !json) throw new ApiError(res.status, json?.error?.message ?? `Request failed (${res.status})`);
   return json;
 }
+
+export interface Source {
+  id: string;
+  name: string;
+  destination_url: string;
+  status: string;
+}
+export interface NewSource extends Source {
+  signing_secret: string;
+}
+
+export async function listSources(workspaceId: string): Promise<Source[]> {
+  return (await request("GET", `/tenants/${workspaceId}/sources`)) as Source[];
+}
+
+export async function createSource(workspaceId: string, name: string, destinationUrl: string): Promise<NewSource> {
+  return (await request("POST", `/tenants/${workspaceId}/sources`, { name, destination_url: destinationUrl })) as NewSource;
+}
