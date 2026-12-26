@@ -26,7 +26,7 @@ export class ApiError extends Error {
 // Kept in memory only; /auth/me returns it again after a page reload.
 let csrfToken = "";
 
-async function request(method: "GET" | "POST", path: string, body?: unknown): Promise<unknown> {
+async function request(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<unknown> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["x-csrf-token"] = csrfToken;
@@ -138,4 +138,17 @@ export async function getAttempts(workspaceId: string, eventId: string): Promise
 
 export async function replayEvent(workspaceId: string, eventId: string, confirmDelivered: boolean): Promise<void> {
   await request("POST", `/tenants/${workspaceId}/events/${eventId}/replay`, { confirm_delivered: confirmDelivered });
+}
+
+export async function setSourceStatus(workspaceId: string, sourceId: string, status: "active" | "paused"): Promise<void> {
+  await request("PATCH", `/tenants/${workspaceId}/sources/${sourceId}`, { status });
+}
+
+export async function deleteSource(workspaceId: string, sourceId: string): Promise<void> {
+  await request("DELETE", `/tenants/${workspaceId}/sources/${sourceId}`);
+}
+
+export async function rotateSecret(workspaceId: string, sourceId: string): Promise<string> {
+  const data = await request("POST", `/tenants/${workspaceId}/sources/${sourceId}/secrets/rotate`, { overlap_hours: 24 });
+  return (data as { signing_secret: string }).signing_secret;
 }
