@@ -69,3 +69,26 @@ export async function logout(): Promise<void> {
 export async function createWorkspace(name: string, slug: string): Promise<void> {
   await request("POST", "/tenants", { name, slug });
 }
+
+export interface EventRow {
+  id: string;
+  event_type: string;
+  status: string;
+  attempt_count: number;
+  last_error_class: string | null;
+  received_at: string;
+}
+export interface EventPage {
+  data: EventRow[];
+  meta: { next_cursor: string | null };
+}
+
+export async function listEvents(workspaceId: string, status: string, cursor: string | null): Promise<EventPage> {
+  const query = new URLSearchParams();
+  if (status) query.set("status", status);
+  if (cursor) query.set("cursor", cursor);
+  const res = await fetch(`/api/v1/tenants/${workspaceId}/events?${query.toString()}`);
+  const json = (await res.json().catch(() => null)) as (EventPage & { error?: { message?: string } }) | null;
+  if (!res.ok || !json) throw new ApiError(res.status, json?.error?.message ?? `Request failed (${res.status})`);
+  return json;
+}
