@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listEvents } from "./api";
 import type { EventRow } from "./api";
+import { EventDetail } from "./EventDetail";
 
 const STATUSES = ["received", "queued", "processing", "retrying", "delivered", "dead"];
 
@@ -11,6 +12,7 @@ export function Events({ workspaceId }: { workspaceId: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const latest = useRef(0);
+  const [openId, setOpenId] = useState("");
 
   // `after` is null for the first page, or the cursor of the next page.
   const load = useCallback(
@@ -72,6 +74,10 @@ export function Events({ workspaceId }: { workspaceId: string }) {
             <strong>{r.event_type}</strong> · {r.status} · attempts: {r.attempt_count}
             {r.last_error_class && <span className="text-red-700"> · {r.last_error_class}</span>}
             <div className="text-slate-500">{r.received_at.replace(/\.\d+/, "")}</div>
+            <button type="button" className="underline" onClick={() => setOpenId(openId === r.id ? "" : r.id)}>
+              {openId === r.id ? "Hide details" : "Details"}
+            </button>
+            {openId === r.id && <EventDetail workspaceId={workspaceId} eventId={r.id} />}
           </li>
         ))}
       </ul>

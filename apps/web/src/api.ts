@@ -110,3 +110,32 @@ export async function listSources(workspaceId: string): Promise<Source[]> {
 export async function createSource(workspaceId: string, name: string, destinationUrl: string): Promise<NewSource> {
   return (await request("POST", `/tenants/${workspaceId}/sources`, { name, destination_url: destinationUrl })) as NewSource;
 }
+
+export interface EventDetailData {
+  id: string;
+  status: string;
+  source_name: string | null;
+  destination_host: string | null;
+  payload: unknown;
+}
+export interface Attempt {
+  id: string;
+  attempt_no: number;
+  trigger: string;
+  outcome: string | null;
+  http_status: number | null;
+  latency_ms: number | null;
+  error_class: string | null;
+}
+
+export async function getEvent(workspaceId: string, eventId: string): Promise<EventDetailData> {
+  return (await request("GET", `/tenants/${workspaceId}/events/${eventId}`)) as EventDetailData;
+}
+
+export async function getAttempts(workspaceId: string, eventId: string): Promise<Attempt[]> {
+  return (await request("GET", `/tenants/${workspaceId}/events/${eventId}/attempts`)) as Attempt[];
+}
+
+export async function replayEvent(workspaceId: string, eventId: string, confirmDelivered: boolean): Promise<void> {
+  await request("POST", `/tenants/${workspaceId}/events/${eventId}/replay`, { confirm_delivered: confirmDelivered });
+}
