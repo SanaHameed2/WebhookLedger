@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getMe, logout } from "./api";
 import type { Me } from "./api";
 import { Login } from "./Login";
+import { CreateWorkspace } from "./Workspace";
 
 type State =
   | { kind: "loading" }
@@ -78,6 +79,7 @@ export function App() {
           ) : (
             <p>No workspace yet.</p>
           )}
+          <CreateWorkspace onDone={refresh} />
         </section>
       )}
     </main>

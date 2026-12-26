@@ -65,3 +65,7 @@ export async function logout(): Promise<void> {
   await request("POST", "/auth/logout");
   csrfToken = "";
 }
+
+export async function createWorkspace(name: string, slug: string): Promise<void> {
+  await request("POST", "/tenants", { name, slug });
+}

@@ -41,7 +41,7 @@ export function Login({ onDone }: { onDone: () => Promise<void> }) {
       </label>
       <label className="block text-sm">
         Password
-        <input className={field} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input className={field} type="password" required minLength={mode === "register" ? 12 : 1} value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       {error && (
         <p role="alert" className="text-sm text-red-700">
