@@ -73,7 +73,7 @@ await fetch(`${API}/api/v1/ingest/${SOURCE_ID}`, {
 | `429` | per-source or per-tenant rate limit; `Retry-After` set |
 | `503` | tenant backlog too large (backpressure); `Retry-After: 30` |
 
-The acknowledgement never waits for delivery. Delivery starts in M4; until then accepted events wait in `outbox_events`.
+The acknowledgement never waits for delivery. The worker then picks the event up from `outbox_events` and delivers it.
 
 ## Delivery (outbound, M4)
 
@@ -94,9 +94,23 @@ Body: the exact envelope that was ingested. Verify as in the ingest example, wit
 |---|---|
 | `2xx` | delivered |
 | `408`, `425`, `429`, `5xx`, timeout, connection error | retried with full-jitter exponential backoff (honours `Retry-After`, capped) up to the source's `max_attempts` |
-| other `4xx`, any `3xx` (redirects are never followed) | **dead-lettered immediately**: fix the cause, then replay (M5) |
+| other `4xx`, any `3xx` (redirects are never followed) | **dead-lettered immediately**: fix the cause, then replay |
 | resolves to / is an internal address | blocked (`ssrf_blocked`), dead-lettered |
 
 Exhausted or permanently failed events get `status = dead`; a `event.dead_lettered` audit entry is written.
 
-Not implemented yet: event listing/detail, attempt history endpoints, replay, API keys, dashboard stats (M5).
+## Events, replay and stats (M5a)
+
+All paths start with `/api/v1/tenants/:tid`. Replay needs the CSRF header like any other mutating request.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/events` | event.read | newest first, no payload; query `status`, `source_id`, `q`, `from`, `to`, `limit`, `cursor`; `meta.next_cursor` |
+| GET | `/events/stats?window=24h\|7d` | event.read | `by_status`, `timeline`, `pending`, `dead` |
+| GET | `/events/:eventId` | event.read | includes payload; only the destination host is returned |
+| GET | `/events/:eventId/attempts` | event.read | ordered by attempt number |
+| POST | `/events/:eventId/replay` | event.replay | body `{confirm_delivered}`; 202 when queued |
+
+Replay answers `409` if the event is still in progress, was delivered and `confirm_delivered` is not true, has had its payload purged, or its source was deleted.
+
+Not implemented: API keys.

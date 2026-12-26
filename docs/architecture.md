@@ -25,6 +25,8 @@ Last local run (Windows, PostgreSQL 17, Memurai as the Redis-compatible server, 
 - Unit tests: 116/116 passed.
 - Integration tests: 112/112 passed in 9 files.
 
+Checked by hand in the browser: a signed event was delivered, failed deliveries were retried until the receiver came back, and replay, source management and stats worked.
+
 Not verified: CI on the latest commits (not pushed; last recorded green run was at the end of M1), runs against Redis itself, image builds for the latest code, and `docker compose up` runtime boot.
 
 ## Guarantees
@@ -54,7 +56,7 @@ Not verified: CI on the latest commits (not pushed; last recorded green run was 
 | **M4a** Outbox relay, delivery worker, retries, dead-letter, replay generations | Done | Delivery-time SSRF blocking tested; redirect handling not reviewed |
 | **M4b** Lease reaper, reconciler, circuit breaker, per-destination rate limit | Done | |
 | **M5a** Events list, detail, attempts, stats, replay API | Done | |
-| Web dashboard | Not confirmed | Last recorded as a shell reading `/readyz` |
+| **M5** Web dashboard | Done, checked by hand | Login, workspaces, sources, events, detail, replay, stats. No automated UI tests |
 
 ## Deviations from the reviewed proposal
 
