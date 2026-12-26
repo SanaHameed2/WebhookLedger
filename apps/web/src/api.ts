@@ -152,3 +152,13 @@ export async function rotateSecret(workspaceId: string, sourceId: string): Promi
   const data = await request("POST", `/tenants/${workspaceId}/sources/${sourceId}/secrets/rotate`, { overlap_hours: 24 });
   return (data as { signing_secret: string }).signing_secret;
 }
+
+export interface Stats {
+  by_status: Record<string, number>;
+  pending: number;
+  dead: number;
+}
+
+export async function getStats(workspaceId: string, range: string): Promise<Stats> {
+  return (await request("GET", `/tenants/${workspaceId}/events/stats?window=${range}`)) as Stats;
+}

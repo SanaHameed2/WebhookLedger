@@ -4,6 +4,7 @@ import type { Me } from "./api";
 import { Login } from "./Login";
 import { Events } from "./Events";
 import { Sources } from "./Sources";
+import { Stats } from "./Stats";
 import { CreateWorkspace } from "./Workspace";
 
 type State =
@@ -82,6 +83,7 @@ export function App() {
             <p>No workspace yet.</p>
           )}
           <CreateWorkspace onDone={refresh} />
+          {selected && <Stats key={`stats-${selected.id}`} workspaceId={selected.id} />}
           {selected && <Sources key={`sources-${selected.id}`} workspaceId={selected.id} />}
           {selected && <Events key={`events-${selected.id}`} workspaceId={selected.id} />}
         </section>
