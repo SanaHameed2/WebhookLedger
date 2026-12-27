@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { RedisFixedWindowLimiter, connectRedisOrNull } from "../../apps/api/src/security/redis-limiter.js";
+import { RedisFixedWindowLimiter, connectRedisOrNull } from "../../packages/queue/src/redis-limiter.js";
 
 // Runs only when a Redis is reachable (CI service container, Memurai/WSL locally). Skips otherwise, loudly.
 const redis = await connectRedisOrNull(process.env["REDIS_URL"] ?? "redis://localhost:6379");

@@ -1,53 +1,59 @@
 # WebhookLedger & Ops Relay
 
-Multi-tenant webhook ingestion, delivery, retry, replay and reconciliation platform.
-Fastify · PostgreSQL (RLS) · Redis/BullMQ · React · TypeScript strict.
+A multi-tenant service that receives signed webhooks, stores them, delivers them to your destination, retries failures, and lets you replay them from a dashboard.
 
-> **Status: Milestone 1 of 8 (foundation).** Read [docs/architecture.md](docs/architecture.md) → *Implementation status* for exactly what exists today. Nothing below is claimed unless it is listed as implemented there.
+Fastify · PostgreSQL (row-level security) · Redis/BullMQ · React · TypeScript (strict)
 
-## Quick start (new machine)
+![Dashboard: stats, sources and delivery attempts](docs/dashboard.png)
 
-Requirements: Node ≥ 22.12, pnpm 10 (`corepack enable`), Docker.
+## What it does
 
-```bash
-cp .env.example .env
-pnpm install                 # first run creates pnpm-lock.yaml: commit it (CI and Dockerfiles use --frozen-lockfile)
-docker compose up --build    # postgres, redis, migrate (one-shot), api, worker, web
-curl localhost:3000/readyz   # {"status":"ok","checks":{"postgres":"ok","redis":"ok"}}
-open http://localhost:8080   # dashboard shell showing live readiness
+- **Signed ingest:** HMAC-SHA256 with a timestamp window and idempotency keys. `202` is sent only after the event is committed.
+- **Reliable delivery:** transactional outbox, at-least-once delivery, backoff with jitter, dead-letter state. Exactly-once is not claimed.
+- **Recovery:** lease reaper, reconciler, per-destination circuit breaker and rate limit.
+- **Safety:** tenant isolation in the database, role-based access, encrypted signing secrets, SSRF checks, redirects never followed.
+- **Dashboard:** workspaces, sources (pause, rotate secret, delete), events, attempts, replay and stats.
+
+## How it works
+
+```
+sender ──signed POST──▶ API ──▶ PostgreSQL (events + outbox)
+                                     │
+                         worker: outbox relay → BullMQ → destination
 ```
 
-Develop without containers for the apps:
+PostgreSQL is the source of truth; Redis only schedules.
+
+## Run locally
+
+Requirements: Node 22.12 or newer, pnpm 10, PostgreSQL 17 and Redis (on Windows, Memurai). Redis must use `maxmemory-policy noeviction`.
+
+1. Copy `.env.example` to `.env` and set `SECRETS_KEK_V1`.
+2. Create the database roles `wl_owner`, `wl_app`, `wl_worker` and the `webhookledger` database (see `db/init/00-roles.sh`).
+3. `pnpm install`, then `pnpm db:migrate`.
+4. Run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals.
+5. Open http://localhost:5173, create an account, a workspace and a source.
+
+To test delivery locally, set `ALLOW_DEV_DESTINATIONS=true` (development only), use `http://localhost:4000/hook` as the destination, and run `node scripts/test-event.mjs <sourceId> <signingSecret>`.
+
+A `docker-compose.yml` is included, but its full runtime boot has not been verified.
+
+## Verification
 
 ```bash
-docker compose up -d postgres redis
-set -a; . ./.env; set +a
-pnpm db:migrate
-pnpm dev:api & pnpm dev:worker & pnpm dev:web
+pnpm lint && pnpm typecheck
+pnpm test:unit          # 117 passed
+pnpm test:integration   # 112 passed; needs PostgreSQL and Redis
 ```
 
-## Quality gates
+Integration tests need `TEST_DATABASE_NAME=webhookledger_test` in `.env`, then `pnpm db:test:setup` and `pnpm db:migrate:test`.
 
-```bash
-pnpm build && pnpm typecheck && pnpm lint
-pnpm test:unit
-pnpm test:integration        # needs DATABASE_URL_{OWNER,APP,WORKER} + migrated DB (see CI job)
-```
+These results are from a local Windows run with Memurai. Delivery, retry and replay were also checked by hand in the dashboard.
 
-## Layout
+## Not included yet
 
-| Path | Purpose |
-|---|---|
-| `apps/api` | HTTP API (Fastify) |
-| `apps/worker` | Outbox relay, delivery, reaper, reconciler (processors arrive in M4) |
-| `apps/web` | Operations dashboard (React + Tailwind) |
-| `packages/domain` | Pure logic, no I/O: state machine now; HMAC, retry, SSRF rules, RBAC later |
-| `packages/shared` | Zod contracts and API envelope types |
-| `packages/db` | Pool, tenant-scoped transaction helper |
-| `db/` | SQL migrations, role bootstrap, seed |
-| `tests/` | Integration (real Postgres) and E2E (Playwright, M6) |
-| `docs/` | Architecture, schema, security, ADRs, runbook |
+API keys, a members screen in the dashboard, automated UI tests, and payload encryption at rest.
 
 ## Documentation
 
-[architecture](docs/architecture.md) · [database schema](docs/database-schema.md) · [API](docs/api-documentation.md) · [security](docs/security.md) · [testing](docs/testing-strategy.md) · [deployment](docs/deployment.md) · [runbook](docs/operational-runbook.md) · [ADRs](docs/decisions/)
+[architecture](docs/architecture.md) · [database schema](docs/database-schema.md) · [API](docs/api-documentation.md) · [security](docs/security.md) · [testing](docs/testing-strategy.md) · [deployment](docs/deployment.md) · [runbook](docs/operational-runbook.md) · [decisions](docs/decisions/)

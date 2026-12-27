@@ -1,45 +1,66 @@
 import type { FastifyInstance } from "fastify";
 import { withTenant } from "@wl/db";
 import { AuditQuery } from "@wl/shared";
-import { authOf, requireAuth, requireTenant, tenantOf } from "../auth/guards.js";
-import { ApiError } from "../errors.js";
+import { requireAuth, requireTenant, tenantOf } from "../auth/guards.js";
+import { decodeCursor, encodeCursor } from "../cursor.js";
 import type { Services } from "../services.js";
 import { parse } from "../validate.js";
 
-interface Cursor {
-  t: string;
+interface AuditRow {
   id: string;
-}
-
-function decodeCursor(raw: string): Cursor {
-  try {
-    const c = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<Cursor>;
-    if (typeof c.t === "string" && typeof c.id === "string") return { t: c.t, id: c.id };
-  } catch {
-    /* fall through */
-  }
-  throw new ApiError(400, "validation_error", "Invalid cursor");
+  actor_type: string;
+  actor_id: string | null;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  metadata: unknown;
+  created_at: string;
 }
 
 export function auditRoutes(app: FastifyInstance, s: Services): void {
-  app.get("/tenants/:tid/audit-logs", { preHandler: [requireAuth(s), requireTenant(s, "audit.read")] }, async (req) => {
-    const { tenantId } = tenantOf(req);
-    const q = parse(AuditQuery, req.query);
-    const cursor = q.cursor ? decodeCursor(q.cursor) : null;
+  app.get(
+    "/tenants/:tid/audit-logs",
+    { preHandler: [requireAuth(s), requireTenant(s, "audit.read")] },
+    async (req) => {
+      const tenant = tenantOf(req);
+      const q = parse(AuditQuery, req.query);
+      const cursor = q.cursor ? decodeCursor(q.cursor) : null;
 
-    const r = await withTenant(s.pool, { tenantId, userId: authOf(req).userId }, (c) =>
-      // created_at is compared via its exact text form: JS Dates would truncate Postgres microseconds and skip rows.
-      c.query<Record<string, unknown> & { created_at_raw: string; id: string }>(
-        "SELECT id, actor_type, actor_id, action, resource_type, resource_id, metadata, request_id, created_at, created_at::text AS created_at_raw " +
-          "FROM audit_logs WHERE tenant_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid)) " +
-          "ORDER BY created_at DESC, id DESC LIMIT $4",
-        [tenantId, cursor?.t ?? null, cursor?.id ?? null, q.limit + 1],
-      ),
-    );
-    const hasMore = r.rows.length > q.limit;
-    const page = r.rows.slice(0, q.limit);
-    const last = page[page.length - 1];
-    const next = hasMore && last ? Buffer.from(JSON.stringify({ t: last.created_at_raw, id: last.id })).toString("base64url") : null;
-    return { data: page.map(({ created_at_raw: _raw, ...row }) => row), meta: { next_cursor: next } };
-  });
+      const clauses: string[] = ["tenant_id = $1"];
+      const params: unknown[] = [tenant.tenantId];
+      if (q.action) {
+        params.push(q.action);
+        clauses.push(`action = $${params.length}`);
+      }
+      if (q.resource_id) {
+        params.push(q.resource_id);
+        clauses.push(`resource_id = $${params.length}`);
+      }
+      if (cursor) {
+        params.push(cursor.t, cursor.id);
+        clauses.push(`(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+      }
+      params.push(q.limit + 1);
+      const limitIdx = params.length;
+
+      const sql =
+        "SELECT id, actor_type, actor_id, action, resource_type, resource_id, metadata, " +
+        "created_at::text AS created_at FROM audit_logs WHERE " +
+        clauses.join(" AND ") +
+        ` ORDER BY created_at DESC, id DESC LIMIT $${limitIdx}`;
+
+      const rows = await withTenant(
+        s.pool,
+        tenant,
+        async (client) => (await client.query<AuditRow>(sql, params)).rows,
+      );
+
+      const hasMore = rows.length > q.limit;
+      const items = hasMore ? rows.slice(0, q.limit) : rows;
+      const last = items[items.length - 1];
+      const nextCursor = hasMore && last ? encodeCursor(last.created_at, last.id) : null;
+
+      return { data: items, meta: { next_cursor: nextCursor } };
+    },
+  );
 }
