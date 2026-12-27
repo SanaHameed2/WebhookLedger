@@ -27,7 +27,9 @@ Last local run (Windows, PostgreSQL 17, Memurai as the Redis-compatible server, 
 
 Checked by hand in the browser: a signed event was delivered, failed deliveries were retried until the receiver came back, and replay, source management and stats worked.
 
-Not verified: CI on the latest commits (not pushed; last recorded green run was at the end of M1), runs against Redis itself, image builds for the latest code, and `docker compose up` runtime boot.
+CI passed on `main` (27 December 2026): lint, typecheck, unit tests, integration tests with PostgreSQL 17 and Redis 7, and Docker image builds.
+
+Not verified: `docker compose up` runtime boot.
 
 ## Guarantees
 

@@ -48,7 +48,7 @@ pnpm test:integration   # 112 passed; needs PostgreSQL and Redis
 
 Integration tests need `TEST_DATABASE_NAME=webhookledger_test` in `.env`, then `pnpm db:test:setup` and `pnpm db:migrate:test`.
 
-These results are from a local Windows run with Memurai. Delivery, retry and replay were also checked by hand in the dashboard.
+CI runs these checks on GitHub with PostgreSQL and Redis; they also passed on Windows with Memurai. Delivery, retry and replay were also checked by hand in the dashboard.
 
 ## Not included yet
 

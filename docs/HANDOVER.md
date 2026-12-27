@@ -4,7 +4,7 @@
 
 - M1 to M5 are implemented, including the web dashboard. API keys have no routes yet.
 - Backend tests (local): unit 117/117, integration 112/112. Lint and typecheck passed on the dashboard code.
-- Commits are local only (not pushed), so CI has not run on them. A git bundle is the backup.
+- Merged to `main` and pushed; CI passed (27 December 2026).
 - `docker compose up` has not been verified (this PC has 4 GB RAM).
 
 ## Run locally (Windows, without Docker)
@@ -21,7 +21,6 @@ Integration tests need `TEST_DATABASE_NAME=webhookledger_test` in `.env`; withou
 
 ## Open items
 
-- Push the branch and check CI.
 - The lease reaper logged "skipped an event that settled concurrently" repeatedly for the same events on a
   development database polluted by test data. Not seen after recreating the database; cause not confirmed.
 - New events appear in the list only after Refresh.
