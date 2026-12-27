@@ -4,6 +4,8 @@ A multi-tenant service that receives signed webhooks, stores them, delivers them
 
 Fastify · PostgreSQL (row-level security) · Redis/BullMQ · React · TypeScript (strict)
 
+![Dashboard: stats, sources and delivery attempts](docs/dashboard.png)
+
 ## What it does
 
 - **Signed ingest:** HMAC-SHA256 with a timestamp window and idempotency keys. `202` is sent only after the event is committed.
