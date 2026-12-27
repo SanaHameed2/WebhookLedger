@@ -3,7 +3,7 @@
 ## Status
 
 - M1 to M5 are implemented, including the web dashboard. API keys have no routes yet.
-- Backend tests (local): unit 116/116, integration 112/112. Lint and typecheck passed on the dashboard code.
+- Backend tests (local): unit 117/117, integration 112/112. Lint and typecheck passed on the dashboard code.
 - Commits are local only (not pushed), so CI has not run on them. A git bundle is the backup.
 - `docker compose up` has not been verified (this PC has 4 GB RAM).
 
@@ -24,5 +24,4 @@ Integration tests need `TEST_DATABASE_NAME=webhookledger_test` in `.env`; withou
 - Push the branch and check CI.
 - The lease reaper logged "skipped an event that settled concurrently" repeatedly for the same events on a
   development database polluted by test data. Not seen after recreating the database; cause not confirmed.
-- The events list does not refresh by itself after a replay.
-- Redirect handling on delivery has not been reviewed.
+- New events appear in the list only after Refresh.

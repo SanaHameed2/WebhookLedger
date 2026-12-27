@@ -22,7 +22,7 @@ Postgres is the source of truth. Redis only schedules; losing Redis delays work 
 Last local run (Windows, PostgreSQL 17, Memurai as the Redis-compatible server, Node 24):
 
 - Lint and typecheck passed.
-- Unit tests: 116/116 passed.
+- Unit tests: 117/117 passed.
 - Integration tests: 112/112 passed in 9 files.
 
 Checked by hand in the browser: a signed event was delivered, failed deliveries were retried until the receiver came back, and replay, source management and stats worked.
@@ -53,7 +53,7 @@ Not verified: CI on the latest commits (not pushed; last recorded green run was 
 | **M2** Auth, sessions, CSRF, login throttling, workspaces, RBAC, last-admin rule | Done | |
 | **M2** Sources CRUD, destination URL SSRF policy, AES-256-GCM secrets, rotation, audit trail | Done | |
 | **M3** Signed ingest, idempotency, transactional outbox, rate limits, backpressure | Done | |
-| **M4a** Outbox relay, delivery worker, retries, dead-letter, replay generations | Done | Delivery-time SSRF blocking tested; redirect handling not reviewed |
+| **M4a** Outbox relay, delivery worker, retries, dead-letter, replay generations | Done | Delivery-time SSRF blocking tested; redirects are not followed (unit test) |
 | **M4b** Lease reaper, reconciler, circuit breaker, per-destination rate limit | Done | |
 | **M5a** Events list, detail, attempts, stats, replay API | Done | |
 | **M5** Web dashboard | Done, checked by hand | Login, workspaces, sources, events, detail, replay, stats. No automated UI tests |
