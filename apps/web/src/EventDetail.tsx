@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { getAttempts, getEvent, replayEvent } from "./api";
 import type { Attempt, EventDetailData } from "./api";
 
-export function EventDetail({ workspaceId, eventId }: { workspaceId: string; eventId: string }) {
+interface Props {
+  workspaceId: string;
+  eventId: string;
+  onLoaded: (eventId: string, status: string, attemptCount: number) => void;
+}
+
+export function EventDetail({ workspaceId, eventId, onLoaded }: Props) {
   const [event, setEvent] = useState<EventDetailData | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [error, setError] = useState("");
@@ -14,14 +20,23 @@ export function EventDetail({ workspaceId, eventId }: { workspaceId: string; eve
       const [e, a] = await Promise.all([getEvent(workspaceId, eventId), getAttempts(workspaceId, eventId)]);
       setEvent(e);
       setAttempts(a);
+      onLoaded(eventId, e.status, a.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the event");
     }
-  }, [workspaceId, eventId]);
+  }, [workspaceId, eventId, onLoaded]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // While delivery is still in progress, check again every 3 seconds.
+  const inProgress = event !== null && event.status !== "delivered" && event.status !== "dead";
+  useEffect(() => {
+    if (!inProgress) return;
+    const timer = setInterval(() => void load(), 3_000);
+    return () => clearInterval(timer);
+  }, [inProgress, load]);
 
   const replay = async (delivered: boolean) => {
     if (delivered && !window.confirm("This event was already delivered. Send it again?")) return;

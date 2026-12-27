@@ -14,6 +14,10 @@ export function Events({ workspaceId }: { workspaceId: string }) {
   const latest = useRef(0);
   const [openId, setOpenId] = useState("");
 
+  const updateRow = useCallback((eventId: string, newStatus: string, attemptCount: number) => {
+    setRows((old) => old.map((r) => (r.id === eventId ? { ...r, status: newStatus, attempt_count: attemptCount } : r)));
+  }, []);
+
   // `after` is null for the first page, or the cursor of the next page.
   const load = useCallback(
     async (after: string | null) => {
@@ -77,7 +81,7 @@ export function Events({ workspaceId }: { workspaceId: string }) {
             <button type="button" className="underline" onClick={() => setOpenId(openId === r.id ? "" : r.id)}>
               {openId === r.id ? "Hide details" : "Details"}
             </button>
-            {openId === r.id && <EventDetail workspaceId={workspaceId} eventId={r.id} />}
+            {openId === r.id && <EventDetail workspaceId={workspaceId} eventId={r.id} onLoaded={updateRow} />}
           </li>
         ))}
       </ul>
