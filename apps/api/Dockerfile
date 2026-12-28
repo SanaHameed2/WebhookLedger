@@ -6,9 +6,11 @@ WORKDIR /repo
 
 FROM base AS build
 COPY . .
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @wl/api...
-RUN pnpm --filter @wl/api... build
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @wl/api... --filter @wl/worker...
+RUN pnpm --filter @wl/api... --filter @wl/worker... build
 RUN pnpm --filter @wl/api deploy --legacy --prod /out
+RUN mkdir -p /out/node_modules/@wl/worker && \
+    cp -r /repo/apps/worker/dist /out/node_modules/@wl/worker/dist
 RUN --mount=type=cache,id=npm,target=/root/.npm \
     mkdir -p /tmp/argon2 /out/node_modules/@node-rs/argon2 /out/node_modules/@node-rs/argon2-linux-x64-musl && \
     npm pack @node-rs/argon2@2.2.2 @node-rs/argon2-linux-x64-musl@2.2.2 --pack-destination /tmp/argon2 && \

@@ -53,6 +53,9 @@ importers:
       '@wl/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@wl/worker':
+        specifier: workspace:*
+        version: link:../worker
       fastify:
         specifier: ^5.2.0
         version: 5.12.8

@@ -19,6 +19,7 @@
     "@wl/domain": "workspace:*",
     "@wl/queue": "workspace:*",
     "@wl/shared": "workspace:*",
+    "@wl/worker": "workspace:*",
     "fastify": "^5.2.0",
     "ioredis": "^5.4.2",
     "zod": "^3.25.0"

@@ -29,6 +29,8 @@ const schema = z
     TRUST_PROXY: flag,
     /** Development convenience: allow http:// and private destination URLs. Refused in production. */
     ALLOW_DEV_DESTINATIONS: flag,
+    /** Run BullMQ worker + outbox relay inline inside the API process (for single-service free tiers). */
+    RUN_WORKER_INLINE: flag,
   })
   .superRefine((v, ctx) => {
     if (v.NODE_ENV === "production" && v.ALLOW_DEV_DESTINATIONS) {

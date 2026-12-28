@@ -2,6 +2,7 @@ import { Redis } from "ioredis";
 import { createPool, pingDb } from "@wl/db";
 import { createKeyring } from "@wl/domain";
 import { FailOpenLimiter, RedisFixedWindowLimiter } from "@wl/queue";
+import { startWorker, type WorkerHandle } from "@wl/worker";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createServices } from "./services.js";
@@ -75,12 +76,17 @@ async function main(): Promise<void> {
 
   void redis.connect().catch(() => undefined); // /readyz reports the failure; boot is not blocked
 
+  let workerHandle: WorkerHandle | null = null;
+
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     app.log.info({ signal }, "shutting down");
     await app.close();
+    if (workerHandle) {
+      await workerHandle.stop();
+    }
     await Promise.allSettled([pool.end(), redis.quit()]);
     process.exit(0);
   };
@@ -88,6 +94,10 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
   await app.listen({ host: config.API_HOST, port: config.API_PORT });
+
+  if (config.RUN_WORKER_INLINE) {
+    workerHandle = await startWorker({ startHealthServer: false });
+  }
 }
 
 main().catch((err: unknown) => {
