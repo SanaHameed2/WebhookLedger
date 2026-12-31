@@ -2,6 +2,13 @@
 
 A multi-tenant service that receives signed webhooks, stores them, delivers them to your destination, retries failures, and lets you replay them from a dashboard.
 
+**Live demo**
+
+- Dashboard: https://webhookledger-web.onrender.com
+- API: https://webhookledger.onrender.com (health: `/healthz`, readiness: `/readyz`)
+
+The free hosting plan sleeps when idle, so the first request can take up to a minute.
+
 Fastify · PostgreSQL (row-level security) · Redis/BullMQ · React · TypeScript (strict)
 
 ![Dashboard: stats, sources and delivery attempts](docs/dashboard.png)
@@ -22,7 +29,16 @@ sender ──signed POST──▶ API ──▶ PostgreSQL (events + outbox)
                          worker: outbox relay → BullMQ → destination
 ```
 
-PostgreSQL is the source of truth; Redis only schedules.
+PostgreSQL is the source of truth; Redis only schedules. In the free deployment the worker runs inside the API process (`RUN_WORKER_INLINE=true`).
+
+## Deployment
+
+| Part | Service |
+|---|---|
+| API + worker | Render Web Service (Docker, `apps/api/Dockerfile`) |
+| Dashboard | Render Static Site (`apps/web`), `/api/*` rewritten to the API |
+| PostgreSQL | Neon (free) |
+| Redis | Redis Cloud (free, `noeviction`) |
 
 ## Run locally
 
@@ -40,15 +56,10 @@ A `docker-compose.yml` is included, but its full runtime boot has not been verif
 
 ## Verification
 
-```bash
-pnpm lint && pnpm typecheck
-pnpm test:unit          # 117 passed
-pnpm test:integration   # 112 passed; needs PostgreSQL and Redis
-```
-
-Integration tests need `TEST_DATABASE_NAME=webhookledger_test` in `.env`, then `pnpm db:test:setup` and `pnpm db:migrate:test`.
-
-CI runs these checks on GitHub with PostgreSQL and Redis; they also passed on Windows with Memurai. Delivery, retry and replay were also checked by hand in the dashboard.
+- CI on GitHub: lint, typecheck, unit tests, integration tests (PostgreSQL 17 and Redis 7) and Docker image builds pass on `main`.
+- Local: 117 unit tests and 112 integration tests pass.
+- Deployed: `/readyz` reports `postgres` and `redis` as `ok`. A signed event was delivered to an external receiver with `HTTP 200`.
+- Retries, replay and the circuit breaker were checked by hand: a destination that was down got retried until it came back.
 
 ## Not included yet
 
