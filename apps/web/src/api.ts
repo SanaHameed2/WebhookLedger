@@ -162,3 +162,26 @@ export interface Stats {
 export async function getStats(workspaceId: string, range: string): Promise<Stats> {
   return (await request("GET", `/tenants/${workspaceId}/events/stats?window=${range}`)) as Stats;
 }
+
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: string;
+}
+
+export async function listMembers(workspaceId: string): Promise<Member[]> {
+  return (await request("GET", `/tenants/${workspaceId}/members`)) as Member[];
+}
+
+export async function addMember(workspaceId: string, email: string, role: string): Promise<void> {
+  await request("POST", `/tenants/${workspaceId}/members`, { email, role });
+}
+
+export async function changeMemberRole(workspaceId: string, userId: string, role: string): Promise<void> {
+  await request("PATCH", `/tenants/${workspaceId}/members/${userId}`, { role });
+}
+
+export async function removeMember(workspaceId: string, userId: string): Promise<void> {
+  await request("DELETE", `/tenants/${workspaceId}/members/${userId}`);
+}
