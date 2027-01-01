@@ -6,6 +6,7 @@ import { Events } from "./Events";
 import { Sources } from "./Sources";
 import { Stats } from "./Stats";
 import { Members } from "./Members";
+import { ApiKeys } from "./ApiKeys";
 import { CreateWorkspace } from "./Workspace";
 
 type State =
@@ -85,6 +86,7 @@ export function App() {
           )}
           <CreateWorkspace onDone={refresh} />
           {selected && <Stats key={`stats-${selected.id}`} workspaceId={selected.id} />}
+          {selected?.role === "admin" && <ApiKeys key={`keys-${selected.id}`} workspaceId={selected.id} />}
           {selected && <Members key={`members-${selected.id}`} workspaceId={selected.id} />}
           {selected && <Sources key={`sources-${selected.id}`} workspaceId={selected.id} />}
           {selected && <Events key={`events-${selected.id}`} workspaceId={selected.id} />}

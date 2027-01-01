@@ -185,3 +185,32 @@ export async function changeMemberRole(workspaceId: string, userId: string, role
 export async function removeMember(workspaceId: string, userId: string): Promise<void> {
   await request("DELETE", `/tenants/${workspaceId}/members/${userId}`);
 }
+
+export interface ApiKeyRow {
+  id: string;
+  name: string;
+  prefix: string;
+  role: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+export interface NewApiKey {
+  id: string;
+  name: string;
+  role: string;
+  prefix: string;
+  api_key: string;
+}
+
+export async function listApiKeys(workspaceId: string): Promise<ApiKeyRow[]> {
+  return (await request("GET", `/tenants/${workspaceId}/api-keys`)) as ApiKeyRow[];
+}
+
+export async function createApiKey(workspaceId: string, name: string, role: string): Promise<NewApiKey> {
+  return (await request("POST", `/tenants/${workspaceId}/api-keys`, { name, role })) as NewApiKey;
+}
+
+export async function revokeApiKey(workspaceId: string, keyId: string): Promise<void> {
+  await request("DELETE", `/tenants/${workspaceId}/api-keys/${keyId}`);
+}
