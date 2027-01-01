@@ -101,6 +101,7 @@ jobs:
         run: |
           echo "SECRETS_KEK_V1=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
           echo "ALLOW_DEV_DESTINATIONS=true" >> "$GITHUB_ENV"
+          echo "RUN_WORKER_INLINE=false" >> "$GITHUB_ENV"
       - name: Install Chromium for Playwright
         run: pnpm exec playwright install --with-deps chromium
       - name: Run browser tests (Playwright starts API, worker and dashboard)
