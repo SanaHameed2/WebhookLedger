@@ -71,6 +71,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.decorateRequest("correlationId", "");
   app.decorateRequest("authn", null);
+  app.decorateRequest("apiKey", null);
   app.decorateRequest("tenantCtx", null);
 
   app.addHook("onRequest", async (req, reply) => {
