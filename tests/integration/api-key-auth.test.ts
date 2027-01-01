@@ -5,7 +5,7 @@ import { buildApp } from "../../apps/api/src/app.js";
 import { createServices } from "../../apps/api/src/services.js";
 import { createPool } from "../../packages/db/src/index.js";
 import { createKeyring } from "../../packages/domain/src/index.js";
-import { app as roleAppPool, dbUrl } from "./helpers.js";
+import { app as roleAppPool, asTenant, dbUrl } from "./helpers.js";
 
 type HTTPMethods = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
@@ -121,5 +121,20 @@ describe("API key bearer authentication", () => {
     const makeKey = await bearer(adminKey.key, "POST", `/tenants/${tid}/api-keys`, { name: "x", role: "viewer" });
     expect([401, 403]).toContain(makeKey.statusCode);
     expect(makeKey.statusCode).not.toBe(201);
+  });
+
+  it("a bearer request stamps last_used_at", async () => {
+    const admin = await signUp("bearer-touch");
+    const tid = await newWorkspace(admin);
+    const k = await createKey(admin, tid, "viewer");
+    const read = () =>
+      asTenant(raw, tid, null, async (c) => {
+        const r = await c.query<{ last_used_at: string | null }>("SELECT last_used_at FROM api_keys WHERE id = $1", [k.id]);
+        return r.rows[0]?.last_used_at ?? null;
+      });
+
+    expect(await read()).toBeNull();
+    expect((await bearer(k.key, "GET", `/tenants/${tid}/events`)).statusCode).toBe(200);
+    expect(await read()).not.toBeNull();
   });
 });

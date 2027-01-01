@@ -67,6 +67,8 @@ export function requireAuth(s: Services) {
     const bearer = typeof header === "string" ? /^Bearer\s+(\S+)$/i.exec(header) : null;
     if (bearer) {
       req.apiKey = await authenticateApiKey(s, bearer[1] as string);
+      // SECURITY DEFINER function: the API role cannot update api_keys without a tenant context.
+      await s.pool.query("SELECT touch_api_key($1)", [req.apiKey.keyId]);
       req.log = req.log.child({ api_key_id: req.apiKey.keyId });
       return;
     }
@@ -129,6 +131,13 @@ export function requireTenant(s: Services, permission: Permission) {
     req.tenantCtx = { tenantId, role };
     req.log = req.log.child({ tenant_id: tenantId });
   };
+}
+
+/** Acting principal for audit: the user, or the API key. Used by routes that also accept keys (replay). */
+export function actorOf(req: FastifyRequest): { type: "user" | "api_key"; id: string } {
+  if (req.authn) return { type: "user", id: req.authn.userId };
+  if (req.apiKey) return { type: "api_key", id: req.apiKey.keyId };
+  throw unauthenticated();
 }
 
 /** Acting user. Bearer keys have none, so routes that need one (audit, replay) refuse them here. */

@@ -3,7 +3,7 @@ import { withTenant } from "@wl/db";
 import { replayDecision, type EventStatus } from "@wl/domain";
 import { EventListQuery, ReplayBody, StatsQuery } from "@wl/shared";
 import { audit } from "../audit.js";
-import { authOf, requireAuth, requireTenant, tenantOf } from "../auth/guards.js";
+import { actorOf, requireAuth, requireTenant, tenantOf } from "../auth/guards.js";
 import { decodeCursor, encodeCursor } from "../cursor.js";
 import { ApiError } from "../errors.js";
 import type { Services } from "../services.js";
@@ -214,10 +214,10 @@ export function eventRoutes(app: FastifyInstance, s: Services): void {
     return { data: rows };
   });
 
-  // ---------- replay ----------
+  // ---------- replay (user session or API key with event.replay) ----------
   app.post("/tenants/:tid/events/:eventId/replay", { preHandler: [requireAuth(s), requireTenant(s, "event.replay")] }, async (req, reply) => {
     const tenant = tenantOf(req);
-    const actor = authOf(req);
+    const actor = actorOf(req);
     const eventId = requireEventId((req.params as Record<string, unknown>)["eventId"]);
     const body = parse(ReplayBody, req.body ?? {});
 
@@ -279,7 +279,8 @@ export function eventRoutes(app: FastifyInstance, s: Services): void {
       );
       await audit(client, {
         tenantId: tenant.tenantId,
-        actorId: actor.userId,
+        actorType: actor.type,
+        actorId: actor.id,
         action: "event.replay",
         resourceType: "event",
         resourceId: eventId,
