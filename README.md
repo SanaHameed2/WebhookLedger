@@ -1,6 +1,6 @@
 # WebhookLedger & Ops Relay
 
-A multi-tenant service that receives signed webhooks, stores them, delivers them to your destination, retries failures, and lets you replay them from a dashboard.
+A multi-tenant service that receives signed webhooks, stores them, delivers them to your destination, retries failures, and lets you replay them from a dashboard. Workspaces can also be called from other systems with an API key.
 
 **Live demo**
 
@@ -19,7 +19,8 @@ Fastify · PostgreSQL (row-level security) · Redis/BullMQ · React · TypeScrip
 - **Reliable delivery:** transactional outbox, at-least-once delivery, backoff with jitter, dead-letter state. Exactly-once is not claimed.
 - **Recovery:** lease reaper, reconciler, per-destination circuit breaker and rate limit.
 - **Safety:** tenant isolation in the database, role-based access, encrypted signing secrets, SSRF checks, redirects never followed.
-- **Dashboard:** workspaces, sources (pause, rotate secret, delete), events, attempts, replay and stats.
+- **Dashboard:** workspaces, members, sources (pause, rotate secret, delete), events, attempts, replay, stats, and API keys (admin only).
+- **API keys:** `Authorization: Bearer wlk_...` authenticates read routes (events list, detail, attempts, stats) and replay, within the key's role. Keys are shown once, stored as SHA-256 hashes only, can be revoked, and record `last used`. Replays made with a key are audited as `api_key`.
 
 ## How it works
 
@@ -52,18 +53,27 @@ Requirements: Node 22.12 or newer, pnpm 10, PostgreSQL 17 and Redis (on Windows,
 
 To test delivery locally, set `ALLOW_DEV_DESTINATIONS=true` (development only), use `http://localhost:4000/hook` as the destination, and run `node scripts/test-event.mjs <sourceId> <signingSecret>`.
 
+Calling the API with a key:
+
+```bash
+curl -H "Authorization: Bearer wlk_..." https://webhookledger.onrender.com/api/v1/tenants/<workspaceId>/events
+```
+
+A migration is required whenever the schema changes: `db/migrations/20261231000006_api_key_touch.sql` must be applied to every database before the code that uses it is deployed.
+
 A `docker-compose.yml` is included, but its full runtime boot has not been verified.
 
 ## Verification
 
 - CI on GitHub: lint, typecheck, unit tests, integration tests (PostgreSQL 17 and Redis 7) and Docker image builds pass on `main`.
-- Local: 117 unit tests and 112 integration tests pass.
-- Deployed: `/readyz` reports `postgres` and `redis` as `ok`. A signed event was delivered to an external receiver with `HTTP 200`.
+- Local: 121 unit tests and 124 integration tests pass.
+- Deployed: `/readyz` reports `postgres` and `redis` as `ok`. A signed event was delivered to an external receiver with `HTTP 200`. A bearer API key reads events from the live API.
 - Retries, replay and the circuit breaker were checked by hand: a destination that was down got retried until it came back.
+- Browser end-to-end test (Playwright): register, workspace, source, signed event, visible in the dashboard.
 
 ## Not included yet
 
-API keys, a members screen in the dashboard, automated UI tests, and payload encryption at rest.
+API keys for write routes beyond replay, an API key scope per source, automated UI tests beyond the single Playwright flow, and payload encryption at rest.
 
 ## Documentation
 
