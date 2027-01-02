@@ -30,7 +30,7 @@ sender ──signed POST──▶ API ──▶ PostgreSQL (events + outbox)
                          worker: outbox relay → BullMQ → destination
 ```
 
-PostgreSQL is the source of truth; Redis only schedules. In the free deployment the worker runs inside the API process (`RUN_WORKER_INLINE=true`).
+PostgreSQL is the source of truth; Redis only schedules. The worker normally runs as its own process. In the free deployment it runs inside the API process instead (`RUN_WORKER_INLINE=true`). Leave that unset if you start `pnpm dev:worker` yourself.
 
 ## Deployment
 
@@ -47,7 +47,7 @@ Requirements: Node 22.12 or newer, pnpm 10, PostgreSQL 17 and Redis (on Windows,
 
 1. Copy `.env.example` to `.env` and set `SECRETS_KEK_V1`.
 2. Create the database roles `wl_owner`, `wl_app`, `wl_worker` and the `webhookledger` database (see `db/init/00-roles.sh`).
-3. `pnpm install`, then `pnpm db:migrate`.
+3. `pnpm install`, `pnpm --filter @wl/worker... build`, then `pnpm db:migrate`.
 4. Run `pnpm dev:api`, `pnpm dev:worker` and `pnpm dev:web` in separate terminals.
 5. Open http://localhost:5173, create an account, a workspace and a source.
 
@@ -59,13 +59,24 @@ Calling the API with a key:
 curl -H "Authorization: Bearer wlk_..." https://webhookledger.onrender.com/api/v1/tenants/<workspaceId>/events
 ```
 
-A migration is required whenever the schema changes: `db/migrations/20261231000006_api_key_touch.sql` must be applied to every database before the code that uses it is deployed.
+When the schema changes, apply the new migrations (`pnpm db:migrate`) to every database before deploying the code that uses them.
 
 A `docker-compose.yml` is included, but its full runtime boot has not been verified.
 
+### Browser test
+
+With PostgreSQL and Redis running, and `SECRETS_KEK_V1` and `ALLOW_DEV_DESTINATIONS=true` in `.env`:
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Playwright starts the API, worker and dashboard. Outside CI it reuses any that are already running.
+
 ## Verification
 
-- CI on GitHub: lint, typecheck, unit tests, integration tests (PostgreSQL 17 and Redis 7) and Docker image builds pass on `main`.
+- CI on GitHub: lint, typecheck, unit tests, integration tests (PostgreSQL 17 and Redis 7), the Playwright browser test and Docker image builds pass on `main`.
 - Local: 121 unit tests and 124 integration tests pass.
 - Deployed: `/readyz` reports `postgres` and `redis` as `ok`. A signed event was delivered to an external receiver with `HTTP 200`. A bearer API key reads events from the live API.
 - Retries, replay and the circuit breaker were checked by hand: a destination that was down got retried until it came back.
