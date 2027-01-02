@@ -13,6 +13,7 @@ import { startLoop, type Loop } from "./loop.js";
 import { reapOnce, REAPER_BATCH_SIZE, REAPER_INTERVAL_MS, type ReaperResult } from "./reaper.js";
 import { reconcileOnce, RECONCILE_BATCH_SIZE, RECONCILE_INTERVAL_MS, type EnsureOutcome, type ReconcileResult } from "./reconciler.js";
 import { relayOnce } from "./relay.js";
+import { purgePayloads, purgeSessions, RETENTION_BATCH_SIZE, RETENTION_INTERVAL_MS } from "./retention.js";
 
 export const DELIVERY_QUEUE = "deliveries";
 
@@ -48,7 +49,7 @@ export interface Runtime {
   reapOnce(): Promise<ReaperResult>;
   /** One reconciler pass. */
   reconcileOnce(): Promise<ReconcileResult>;
-  /** Starts the background relay, reaper, and reconciler loops. */
+  /** Starts the background relay, reaper, reconciler, and retention loops. */
   start(): void;
   stop(): Promise<void>;
 }
@@ -164,6 +165,8 @@ export function createRuntime(o: RuntimeOptions): Runtime {
       ...(o.tenantIds ? { tenantIds: o.tenantIds } : {}),
     });
 
+  const retentionDeps = { pool: o.pool, log, ...(o.tenantIds ? { tenantIds: o.tenantIds } : {}) };
+
   const loops: Loop[] = [];
 
   return {
@@ -184,6 +187,9 @@ export function createRuntime(o: RuntimeOptions): Runtime {
       loops.push(
         startLoop("outbox-reconciler", RECONCILE_INTERVAL_MS, async () => (await reconcile()).created >= RECONCILE_BATCH_SIZE, log),
       );
+      // Separate loops: a failure in one must not block the other.
+      loops.push(startLoop("payload-retention", RETENTION_INTERVAL_MS, async () => (await purgePayloads(retentionDeps)) >= RETENTION_BATCH_SIZE, log));
+      loops.push(startLoop("session-cleanup", RETENTION_INTERVAL_MS, async () => (await purgeSessions(retentionDeps)) >= RETENTION_BATCH_SIZE, log));
     },
     async stop() {
       await Promise.all(loops.map((l) => l.stop())); // stop publishing first
