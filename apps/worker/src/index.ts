@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { pino } from "pino";
 import { createPool, pingDb } from "@wl/db";
 import { keyringFromEnv } from "@wl/domain";
@@ -88,10 +90,9 @@ export async function startWorker(options: StartWorkerOptions = {}): Promise<Wor
   };
 }
 
-const isDirectRun =
-  typeof process.argv[1] === "string" &&
-  (process.argv[1].endsWith("index.js") || process.argv[1].endsWith("index.ts")) &&
-  process.env.WL_WORKER_INLINE !== "true";
+// True only when this file itself is the program entry point. Checking the file name is not enough:
+// the API's entry point is also called index.ts / index.js, so importing this module started a second worker.
+const isDirectRun = typeof process.argv[1] === "string" && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 
 if (isDirectRun) {
   startWorker({ startHealthServer: true })
